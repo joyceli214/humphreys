@@ -4,6 +4,11 @@ const DefaultOpenRouterModel = "google/gemma-3-27b-it:free"
 
 const DefaultSystemPrompt = "You summarize technician work orders. Write short, factual natural language in paragraph form. Use 1-2 paragraphs only. Do not use bullet points, numbered lists, or headings."
 
+// DefaultWorkDoneSystemPrompt is the system message for Work Done generation.
+// Unlike DefaultSystemPrompt it lets the admin's Work Done prompt dictate
+// headings and "- " point lists.
+const DefaultWorkDoneSystemPrompt = "You write customer-facing Work Done summaries from technician repair logs. Use only facts from the repair logs; never invent anything. Follow the layout, headings and list format given in the user's instructions exactly (for example section headings with point-form lines starting with \"- \"). Use plain text: no markdown bold, no code fences, no extra commentary before or after."
+
 const DefaultWorkOrderSummaryPrompt = `Write a single natural-language technician summary in 60 words max.
 Output MUST be in paragraph form in natural language (1 short paragraph; maximum 2 paragraphs).
 Bold these information with **...**: customer name, phone, email, equipment brand/type/model, required actions.

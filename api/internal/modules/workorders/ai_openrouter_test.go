@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"humphreys/api/internal/domain"
 	"humphreys/api/internal/modules/aisettings"
 
 	"github.com/gin-gonic/gin"
@@ -451,5 +452,84 @@ func TestOpenRouterAnsweredModelInMarkdownMetadata(t *testing.T) {
 	}
 	if response.Markdown != "Generated markdown" || response.Model != "google/gemini-2.5-flash" {
 		t.Fatalf("unexpected response: %+v", response)
+	}
+}
+
+// TestWorkDoneUsesWorkDoneSystemPrompt checks that per-job and Mass Update
+// Work Done send DefaultWorkDoneSystemPrompt (which allows headings and "- "
+// lists) while the job AI summary keeps DefaultSystemPrompt.
+func TestWorkDoneUsesWorkDoneSystemPrompt(t *testing.T) {
+	var requests []openRouterChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload openRouterChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		requests = append(requests, payload)
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"Diagnostic:\n- ok"},"finish_reason":"stop"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	useMockLLM(t, srv)
+
+	const workDonePrompt = "Use headings Diagnostic:, Work done:, Final test: with - lines.\n{{repair_logs_summary}}"
+	stub := &aiToolsStub{
+		details:    map[int]domain.WorkOrderDetail{7: {ReferenceID: 7}},
+		repairLogs: map[int][]domain.RepairLog{7: {{ReferenceID: 7, Details: "belt worn, swapped"}}},
+	}
+	h := &Handler{service: NewService(stub), httpClient: srv.Client()}
+	settings := aisettings.Settings{OpenRouterAPIKey: "test-key", OpenRouterModel: "test-model", WorkDonePrompt: workDonePrompt}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+
+	messages := func(req openRouterChatRequest) (system, user string) {
+		for _, m := range req.Messages {
+			switch m.Role {
+			case "system":
+				system = m.Content
+			case "user":
+				user = m.Content
+			}
+		}
+		return system, user
+	}
+	checkWorkDone := func(t *testing.T, req openRouterChatRequest) {
+		t.Helper()
+		system, user := messages(req)
+		if system != aisettings.DefaultWorkDoneSystemPrompt {
+			t.Errorf("system = %q; want DefaultWorkDoneSystemPrompt", system)
+		}
+		lower := strings.ToLower(system)
+		for _, banned := range []string{"do not use bullet points", "paragraph", "or headings", "no headings"} {
+			if strings.Contains(lower, banned) {
+				t.Errorf("system prompt contains %q: %q", banned, system)
+			}
+		}
+		if !strings.Contains(user, "Use headings Diagnostic:, Work done:, Final test:") || !strings.Contains(user, "belt worn, swapped") {
+			t.Errorf("user message missing Work Done prompt or repair logs: %q", user)
+		}
+	}
+
+	if _, _, err := h.generateWorkDoneText(c, settings, 7); err != nil {
+		t.Fatalf("per-job work done: %v", err)
+	}
+	if len(requests) != 1 {
+		t.Fatalf("per-job requests = %d; want 1", len(requests))
+	}
+	checkWorkDone(t, requests[0])
+
+	if _, err := h.generateWorkDoneTextBatch(context.Background(), settings, 7); err != nil {
+		t.Fatalf("batch work done: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("batch requests = %d; want 2", len(requests))
+	}
+	checkWorkDone(t, requests[1])
+
+	// The job AI summary path is unchanged.
+	if _, _, err := h.generateOpenRouterSummaryOnce(c, settings, "summary prompt"); err != nil {
+		t.Fatalf("summary: %v", err)
+	}
+	if system, _ := messages(requests[2]); system != aisettings.DefaultSystemPrompt {
+		t.Errorf("summary system = %q; want DefaultSystemPrompt", system)
 	}
 }

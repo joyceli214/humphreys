@@ -82,7 +82,7 @@ func (h *Handler) generateWorkDoneText(c *gin.Context, settings aisettings.Setti
 	if err != nil {
 		return "", "", err
 	}
-	return h.generateOpenRouterSummaryOnce(c, settings, prompt)
+	return h.generateOpenRouterTextOnce(c, settings, aisettings.DefaultWorkDoneSystemPrompt, prompt, 2000)
 }
 
 // generateWorkDoneTextBatch is the Mass Update variant: exactly one LLM
@@ -93,7 +93,7 @@ func (h *Handler) generateWorkDoneTextBatch(ctx context.Context, settings aisett
 	if err != nil {
 		return "", err
 	}
-	text, _, err := h.generateOpenRouterTextSingle(ctx, settings, aisettings.DefaultSystemPrompt, prompt, workDoneBatchMaxTokens, workDoneBatchAttemptTimeout)
+	text, _, err := h.generateOpenRouterTextSingle(ctx, settings, aisettings.DefaultWorkDoneSystemPrompt, prompt, workDoneBatchMaxTokens, workDoneBatchAttemptTimeout)
 	return text, err
 }
 
