@@ -37,6 +37,7 @@ import {
   toolbarPlugin
 } from "@mdxeditor/editor";
 import "@mdxeditor/editor/style.css";
+import { workNotesImagePluginOptions } from "@/components/work-notes-editor-config";
 import rehypeRaw from "rehype-raw";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -124,6 +125,7 @@ function parseCustomerLabel(label: string): { name: string; email: string; phone
   return { name, email, phone };
 }
 
+
 async function markdownImageUploadHandler(file: File) {
   const { url } = await apiClient.uploadMarkdownImage(file);
   return url;
@@ -136,10 +138,7 @@ const workNotesEditorPlugins = [
   thematicBreakPlugin(),
   linkPlugin(),
   linkDialogPlugin(),
-  imagePlugin({
-    imageUploadHandler: markdownImageUploadHandler,
-    disableImageSettingsButton: true
-  }),
+  imagePlugin({ ...workNotesImagePluginOptions(), imageUploadHandler: markdownImageUploadHandler }),
   markdownShortcutPlugin(),
   toolbarPlugin({
     toolbarContents: () => (

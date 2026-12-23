@@ -1,12 +1,15 @@
+import { useState, type CSSProperties } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import { rehypeSanitizeAllowlist } from "@/lib/rehype-sanitize-allowlist";
 import { normalizeMarkdownInput } from "@/lib/markdown";
+import { explicitWidth, isLargePhoto, rehypePhotoLayout, type GalleryPhoto } from "@/lib/markdown-photos";
 import { cn } from "@/lib/utils";
 
-export type ImageClickHandler = (src: string, alt?: string | null) => void;
+export type PhotoGallery = { photos: GalleryPhoto[]; index: number };
+export type ImageClickHandler = (src: string, alt?: string | null, gallery?: PhotoGallery) => void;
 
 export function parseImageDimension(value: number | string | undefined) {
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
@@ -27,7 +30,7 @@ function hasClass(className: unknown, name: string) {
  * sanitizer wiring and styling stay identical between the bordered block and
  * the inline variants.
  */
-export function createMarkdownComponents(onImageClick?: ImageClickHandler): Components {
+export function createMarkdownComponents(onImageClick?: ImageClickHandler, getGallery?: () => GalleryPhoto[]): Components {
   return {
     p: ({ children }) => <p className="mb-2 leading-6 last:mb-0">{children}</p>,
     a: ({ children, href }) => (
@@ -47,18 +50,28 @@ export function createMarkdownComponents(onImageClick?: ImageClickHandler): Comp
     li: ({ children, className }) => (
       <li className={cn(hasClass(className, "task-list-item") && "list-none")}>{children}</li>
     ),
-    img: ({ src, alt, width, height }) =>
-      src ? (
-        <button type="button" className="my-3 inline-block align-top cursor-zoom-in" onClick={() => onImageClick?.(src, alt)}>
-          <img
-            src={src}
-            alt={alt ?? "Embedded image"}
-            width={parseImageDimension(width)}
-            height={parseImageDimension(height)}
-            className="max-w-full rounded-md"
-          />
-        </button>
-      ) : null,
+    img: (props) => {
+      const { src, alt, width, title } = props;
+      if (!src) return null;
+      const data = props as Record<string, unknown>;
+      const photoAlt = alt || "Repair photo";
+      return (
+        <PhotoSlot
+          src={src}
+          alt={photoAlt}
+          width={width}
+          title={title}
+          multi={data["data-photo-group"] === "multi"}
+          onClick={() => {
+            const photos = getGallery?.() ?? [];
+            const gallery = photos.length
+              ? { photos, index: Number(data["data-photo-index"] ?? 0) }
+              : { photos: [{ src, alt: photoAlt }], index: 0 };
+            onImageClick?.(src, alt, gallery);
+          }}
+        />
+      );
+    },
     u: ({ children }) => <u className="underline">{children}</u>,
     blockquote: ({ children }) => (
       <blockquote className="mb-2 border-l-2 border-border pl-3 text-muted-foreground">{children}</blockquote>
@@ -71,13 +84,99 @@ export function createMarkdownComponents(onImageClick?: ImageClickHandler): Comp
 export function MarkdownContent({ value, onImageClick }: { value: string | null; onImageClick?: ImageClickHandler }) {
   const normalized = normalizeMarkdownInput(value);
   const content = normalized || "-";
+  // Filled synchronously by the rehype plugin during render; read at click time.
+  let gallery: GalleryPhoto[] = [];
+  const onGallery = (photos: GalleryPhoto[]) => {
+    gallery = photos;
+  };
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw, rehypeSanitizeAllowlist]}
-      components={createMarkdownComponents(onImageClick)}
+      rehypePlugins={[rehypeRaw, rehypeSanitizeAllowlist, [rehypePhotoLayout, { onGallery }]]}
+      components={createMarkdownComponents(onImageClick, () => gallery)}
     >
       {content}
     </ReactMarkdown>
+  );
+}
+
+const PHOTO_FRAME =
+  "break-inside-avoid rounded border border-border hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+
+/**
+ * Display sizing for one embedded photo. Precedence: explicit dragged width >
+ * `Large` title > responsive Medium default (single photo or multi-photo strip).
+ */
+export function photoSizing({ width, title, multi }: { width?: unknown; title?: unknown; multi: boolean }) {
+  const parsedWidth = explicitWidth(width);
+  const slot = multi
+    ? "inline-block align-top max-w-[calc((100%-0.5rem)/2)] md:max-w-[192px] lg:max-w-[220px]"
+    : "my-2 inline-block align-top max-w-full";
+  if (parsedWidth !== undefined) {
+    // No height attribute: h-auto keeps the aspect ratio when max-w-full caps the width.
+    const imgStyle: CSSProperties = { width: parsedWidth };
+    if (!multi && parsedWidth < 140) imgStyle.minWidth = "min(100%, 140px)";
+    return { slot, img: "max-w-full h-auto object-contain", imgStyle };
+  }
+  if (isLargePhoto(title, width)) {
+    return { slot: "block w-full my-2", img: "w-full max-w-full h-auto object-contain" };
+  }
+  return {
+    slot,
+    img: multi
+      ? "max-w-full max-h-[160px] md:max-h-[160px] lg:max-h-[180px] w-auto h-auto object-contain"
+      : "max-w-full md:max-w-[320px] max-h-[240px] w-auto h-auto object-contain"
+  };
+}
+
+function PhotoSlot({ src, alt, width, title, multi, onClick }: {
+  src: string;
+  alt: string;
+  width?: unknown;
+  title?: string;
+  multi: boolean;
+  onClick: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const sizing = photoSizing({ width, title, multi });
+  if (failed) {
+    return (
+      <span
+        role="group"
+        aria-label={alt}
+        className={cn(
+          sizing.slot,
+          "break-inside-avoid inline-flex w-auto items-center gap-2 rounded border border-border bg-muted px-3 py-1 text-sm text-muted-foreground"
+        )}
+      >
+        Photo unavailable
+        <button
+          type="button"
+          className="min-h-11 rounded border border-border bg-white px-3 text-foreground lg:min-h-8"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Retry
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button type="button" className={cn(sizing.slot, PHOTO_FRAME, "cursor-zoom-in")} onClick={onClick}>
+      <img
+        key={attempt}
+        src={src}
+        alt={alt}
+        title={title || undefined}
+        loading="lazy"
+        decoding="async"
+        style={sizing.imgStyle}
+        className={cn("block rounded", sizing.img)}
+        onError={() => setFailed(true)}
+      />
+    </button>
   );
 }

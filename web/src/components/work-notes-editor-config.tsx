@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
+import { WorkNotesImageToolbar } from "@/components/work-notes-image-toolbar";
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
@@ -141,6 +142,21 @@ function LabeledToolbarButton({ label, children }: { label: string; children: Re
   );
 }
 
+/**
+ * Shared imagePlugin options: Normal / Large toolbar plus MDXEditor's drag
+ * handles. `allowSetImageDimensions` lets MDXEditor clear inline sizes when a
+ * button resets width/height to "inherit".
+ */
+export function workNotesImagePluginOptions() {
+  return {
+    imageUploadHandler: markdownImageUploadHandler,
+    disableImageSettingsButton: true,
+    disableImageResize: false,
+    allowSetImageDimensions: true,
+    EditImageToolbar: WorkNotesImageToolbar as FC
+  };
+}
+
 export const workNotesEditorPlugins = [
   headingsPlugin(),
   listsPlugin(),
@@ -148,10 +164,7 @@ export const workNotesEditorPlugins = [
   thematicBreakPlugin(),
   linkPlugin(),
   linkDialogPlugin(),
-  imagePlugin({
-    imageUploadHandler: markdownImageUploadHandler,
-    disableImageSettingsButton: true
-  }),
+  imagePlugin(workNotesImagePluginOptions()),
   // Register code-block + table descriptors so AI/pasted markdown containing
   // ``` fences or GFM tables can't crash the editor on import. A lightweight
   // textarea code editor is used instead of CodeMirror to keep the bundle small.
@@ -184,7 +197,16 @@ export const workNotesEditorContentClassName =
   "[&_a]:text-primary [&_a]:underline " +
   "[&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 " +
   "[&_li]:my-1 " +
-  "[&_img]:my-3 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-md " +
+  "[&_img]:my-3 [&_img]:rounded [&_img]:object-contain " +
+  // Default photos (no width or MDXEditor's width="inherit", not Large): compact Medium like read mode.
+  "[&_img:not([title='large']):is(:not([width]),[width='inherit'])]:max-w-full md:[&_img:not([title='large']):is(:not([width]),[width='inherit'])]:max-w-[320px] " +
+  "[&_img:not([title='large']):is(:not([width]),[width='inherit'])]:max-h-[240px] [&_img:not([title='large']):is(:not([width]),[width='inherit'])]:w-auto " +
+  "[&_img:not([title='large']):is(:not([width]),[width='inherit'])]:h-auto " +
+  // Large photos fill the editor width.
+  "[&_img[title='large']:is(:not([width]),[width='inherit'])]:w-full [&_img[title='large']:is(:not([width]),[width='inherit'])]:max-w-full " +
+  "[&_img[title='large']:is(:not([width]),[width='inherit'])]:h-auto [&_img[title='large']:is(:not([width]),[width='inherit'])]:max-h-none " +
+  // Drag-resized photos keep their numeric width, capped to the container.
+  "[&_img[width]:not([width='inherit'])]:max-w-full [&_img[width]:not([width='inherit'])]:h-auto " +
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground " +
   "[&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-lg [&_h3]:font-semibold " +
   "[&_hr]:my-3 [&_hr]:border-border";

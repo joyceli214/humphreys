@@ -46,6 +46,7 @@ import { JobPhotosCard } from "@/components/job-photos-card";
 import "@mdxeditor/editor/style.css";
 import { workNotesEditorContentClassName, workNotesEditorPlugins } from "@/components/work-notes-editor-config";
 import { MarkdownContent, type ImageClickHandler } from "@/components/markdown-card";
+import { PhotoLightbox, type LightboxPhoto } from "@/components/photo-lightbox";
 import { generateDropOffFormPdf, generatePickupFormPdf } from "@/lib/pdf/work-order-forms";
 import { DEFAULT_WORK_ORDER_LAYOUT, type WorkOrderLayoutBlockID, normalizeWorkOrderLayout } from "@/lib/work-order-layout";
 import { BillingProfilePicker } from "@/components/billing-profile-picker";
@@ -465,7 +466,7 @@ export default function WorkOrderDetailPage() {
   const [partsItemPresetOptions, setPartsItemPresetOptions] = useState<LookupOption[]>([]);
   const [noPaymentMethodID, setNoPaymentMethodID] = useState<number | null>(null);
   const [frozenDropdowns, setFrozenDropdowns] = useState<Record<string, boolean>>({});
-  const [fullscreenImage, setFullscreenImage] = useState<{ src: string; alt: string } | null>(null);
+  const [fullscreenImage, setFullscreenImage] = useState<{ photos: LightboxPhoto[]; index: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -822,8 +823,8 @@ export default function WorkOrderDetailPage() {
   };
   const discountLabel = (type: string | null, value: number | null) => type === "percent" ? `${value}%` : type === "amount" ? formatCurrency(value) : "None";
   const discountHistoryList = canEditDiscount && <div className="text-xs space-y-1"><p className="font-medium">Discount history</p>{discountHistoryError ? <p role="alert">{discountHistoryError}</p> : discountHistory.length ? discountHistory.map((entry) => <p key={entry.id}>{entry.changed_by_name} · {new Date(entry.changed_at).toLocaleString()} · {discountLabel(entry.old_type, entry.old_value)} → {discountLabel(entry.new_type, entry.new_value)}</p>) : <p>No discount changes.</p>}</div>;
-  const openFullscreenImage = (src: string, alt?: string | null) => {
-    setFullscreenImage({ src, alt: alt?.trim() || "Image preview" });
+  const openFullscreenImage: ImageClickHandler = (src, alt, gallery) => {
+    setFullscreenImage(gallery?.photos.length ? gallery : { photos: [{ src, alt: alt?.trim() || "Image preview" }], index: 0 });
   };
   const cancelEditing = () => {
     if (editingSection === "work_notes") {
@@ -2656,7 +2657,7 @@ export default function WorkOrderDetailPage() {
                               {(canUpdateRepairLogs || canDeleteRepairLogs) && (
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="sm" className="h-10 w-10 md:h-7 md:w-7 p-0 text-lg font-bold text-slate-500 hover:bg-slate-100">⋮</Button>
+                                    <Button variant="ghost" size="sm" aria-label="Repair log actions" className="h-11 w-11 lg:h-7 lg:w-7 p-0 text-lg font-bold text-slate-500 hover:bg-slate-100">⋮</Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end">
                                     {canUpdateRepairLogs && (
@@ -3044,22 +3045,13 @@ export default function WorkOrderDetailPage() {
         </article>
       )}
 
-      <Dialog
+      <PhotoLightbox
         open={fullscreenImage !== null}
-        onOpenChange={(open) => {
-          if (!open) setFullscreenImage(null);
-        }}
-      >
-        <DialogContent className="max-w-5xl p-3">
-          <DialogTitle className="sr-only">Image Preview</DialogTitle>
-          <DialogDescription className="sr-only">{fullscreenImage?.alt ?? "Image preview"}</DialogDescription>
-          {fullscreenImage ? (
-            <div className="flex max-h-[85vh] items-center justify-center overflow-auto rounded-md">
-              <img src={fullscreenImage.src} alt={fullscreenImage.alt} className="max-h-[80vh] w-auto max-w-full object-contain" />
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        photos={fullscreenImage?.photos ?? []}
+        index={fullscreenImage?.index ?? 0}
+        onIndexChange={(index) => setFullscreenImage((current) => (current ? { ...current, index } : current))}
+        onClose={() => setFullscreenImage(null)}
+      />
 
       <AlertDialog
         open={repairLogDeleteTarget !== null}

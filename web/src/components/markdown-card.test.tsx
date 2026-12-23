@@ -40,6 +40,6 @@ describe("MarkdownContent", () => {
     const img = container.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://example.com/p.png");
     container.querySelector("button")?.click();
-    expect(onImageClick).toHaveBeenCalledWith("https://example.com/p.png", "a photo");
+    expect(onImageClick).toHaveBeenCalledWith("https://example.com/p.png", "a photo", expect.objectContaining({ index: 0 }));
   });
 });
