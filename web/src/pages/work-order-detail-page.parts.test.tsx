@@ -7,6 +7,7 @@ import type { PartsPurchaseRequest, WorkOrderDetail } from "@/lib/api/generated/
 import WorkOrderDetailPage from "./work-order-detail-page";
 import { EMAIL_SELECTION_STORAGE_KEY } from "@/lib/ai-tools/email-selection";
 import { PENDING_EMAIL_DRAFT_KEY, takePendingEmailDraft } from "@/lib/ai-tools/open-email-drafts";
+import { EMAIL_DRAFT_FEATURES_ENABLED } from "@/lib/ai-tools/email-draft-features";
 
 const state = vi.hoisted(() => ({
   permissions: new Set<string>(),
@@ -172,7 +173,20 @@ describe("Draft email (Email Customer menu)", () => {
     expect(screen.queryByText("Draft email")).toBeNull();
   });
 
-  it("sits after the templates and opens the Management pane with this job queued", async () => {
+  it.skipIf(EMAIL_DRAFT_FEATURES_ENABLED)("is hidden with no separator, even with work_orders:update, while the email features are off", async () => {
+    state.permissions.add("work_orders:update");
+    pane.available = true;
+    openPage();
+    const [item] = await screen.findAllByText("Job Started Email");
+    const menu = item.parentElement!;
+    const labels = Array.from(menu.children).map((el) => el.tagName === "HR" ? "---" : el.textContent);
+    expect(labels).toEqual(["Job Started Email", "Job Completed Email"]);
+    expect(screen.queryByText("Draft email")).toBeNull();
+    expect(window.localStorage.getItem(PENDING_EMAIL_DRAFT_KEY)).toBeNull();
+    expect(pane.show).not.toHaveBeenCalled();
+  });
+
+  it.runIf(EMAIL_DRAFT_FEATURES_ENABLED)("sits after the templates and opens the Management pane with this job queued", async () => {
     state.permissions.add("work_orders:update");
     pane.available = true;
     openPage();
@@ -191,7 +205,7 @@ describe("Draft email (Email Customer menu)", () => {
     expect(takePendingEmailDraft()).toMatchObject({ referenceId: 123, type: "progress_update" });
   });
 
-  it("falls back to the Management pop-out window when there is no split pane", async () => {
+  it.runIf(EMAIL_DRAFT_FEATURES_ENABLED)("falls back to the Management pop-out window when there is no split pane", async () => {
     state.permissions.add("work_orders:update");
     openPage();
     fireEvent.click((await screen.findAllByText("Draft email"))[0]);

@@ -15,6 +15,7 @@ vi.mock("@/components/ai-tools/email-flow/email-tab", () => ({
 import AIToolsPage from "@/pages/ai-tools-page";
 import { AI_TOOLS_WINDOW_NAME } from "@/lib/ai-tools/access";
 import { PENDING_EMAIL_DRAFT_KEY, queueEmailDraft } from "@/lib/ai-tools/open-email-drafts";
+import { EMAIL_DRAFT_FEATURES_ENABLED } from "@/lib/ai-tools/email-draft-features";
 
 const draftJob = { referenceId: 42, customerId: 7, customerName: "Test Customer A", equipment: "Receiver", status: "In Progress" };
 
@@ -36,7 +37,7 @@ describe("AIToolsPage", () => {
     expect(document.title).toBe("Management");
   });
 
-  it("has two tabs, Ask and Email, with Ask selected by default", () => {
+  it.runIf(EMAIL_DRAFT_FEATURES_ENABLED)("has two tabs, Ask and Email, with Ask selected by default", () => {
     render(<AIToolsPage />);
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Ask", "Email"]);
     expect(screen.getByRole("tab", { name: "Ask" })).toHaveAttribute("aria-selected", "true");
@@ -47,12 +48,22 @@ describe("AIToolsPage", () => {
     expect(screen.getByText("email panel")).toBeVisible();
   });
 
+  it.skipIf(EMAIL_DRAFT_FEATURES_ENABLED)("shows only Ask, with no tab bar and no Email tab, while the email features are off", () => {
+    render(<AIToolsPage />);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+    expect(screen.queryByRole("tab", { name: "Email" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Ask" })).toBeVisible();
+    expect(screen.getByText("ask panel")).toBeVisible();
+    expect(screen.queryByText(/email panel/)).toBeNull();
+  });
+
   it("keeps the header sticky and does not clip the panels", () => {
     const { container } = render(<AIToolsPage />);
     const sticky = screen.getByTestId("ai-tools-sticky-header");
     expect(sticky).toHaveClass("sticky", "top-0");
-    expect(sticky).toContainElement(screen.getByRole("tablist"));
-    const panel = screen.getByRole("tabpanel");
+    if (EMAIL_DRAFT_FEATURES_ENABLED) expect(sticky).toContainElement(screen.getByRole("tablist"));
+    const panel = EMAIL_DRAFT_FEATURES_ENABLED ? screen.getByRole("tabpanel") : screen.getByRole("region", { name: "Ask" });
     for (let el: HTMLElement | null = panel; el && el !== container; el = el.parentElement) {
       expect(el.className).not.toMatch(/\bmax-h-|\boverflow-hidden\b|\boverflow-y-|(?:^|\s)h-(?:screen|\[)/);
     }
@@ -69,7 +80,7 @@ describe("AIToolsPage", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByText("mass update panel")).toBeVisible();
     expect(screen.getByText("ask panel")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Back/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Ask" }));
     expect(screen.getByText("ask panel")).toBeVisible();
 
     openMore();
@@ -110,7 +121,7 @@ describe("AIToolsPage", () => {
     }
   });
 
-  describe("Draft email handoff from a work order", () => {
+  describe.runIf(EMAIL_DRAFT_FEATURES_ENABLED)("Draft email handoff from a work order", () => {
     it("opens on Email with the queued job when a draft is pending at load", () => {
       queueEmailDraft(draftJob, "progress_update");
       render(<AIToolsPage />);
@@ -140,6 +151,52 @@ describe("AIToolsPage", () => {
         window.dispatchEvent(new StorageEvent("storage", { key: "something-else", newValue: "1" }));
       });
       expect(screen.getByRole("tab", { name: "Ask" })).toHaveAttribute("aria-selected", "true");
+    });
+  });
+
+  describe.skipIf(EMAIL_DRAFT_FEATURES_ENABLED)("Draft email handoff while the email features are off", () => {
+    it("stays on Ask and drops a draft that is pending at load", () => {
+      queueEmailDraft(draftJob, "progress_update");
+      render(<AIToolsPage />);
+      expect(screen.queryByRole("tab", { name: "Email" })).toBeNull();
+      expect(screen.getByText("ask panel")).toBeVisible();
+      expect(screen.queryByText(/email panel/)).toBeNull();
+      expect(window.localStorage.getItem(PENDING_EMAIL_DRAFT_KEY)).toBeNull();
+    });
+
+    it("does not switch an already-open page on the storage event or on focus", () => {
+      render(<AIToolsPage />);
+      queueEmailDraft(draftJob, "progress_update");
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: PENDING_EMAIL_DRAFT_KEY, newValue: window.localStorage.getItem(PENDING_EMAIL_DRAFT_KEY) })
+        );
+      });
+      queueEmailDraft(draftJob, "progress_update");
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(screen.queryByRole("tablist")).toBeNull();
+      expect(screen.getByText("ask panel")).toBeVisible();
+      expect(screen.queryByText(/email panel/)).toBeNull();
+      expect(window.localStorage.getItem(PENDING_EMAIL_DRAFT_KEY)).toBeNull();
+    });
+
+    it("leaves Mass Update open and Back still returns to Ask", () => {
+      render(<AIToolsPage />);
+      openMore();
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Mass Update" }));
+      queueEmailDraft(draftJob, "progress_update");
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: PENDING_EMAIL_DRAFT_KEY, newValue: window.localStorage.getItem(PENDING_EMAIL_DRAFT_KEY) })
+        );
+      });
+      expect(screen.getByText("mass update panel")).toBeVisible();
+      expect(screen.queryByText(/email panel/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Back to Ask" }));
+      expect(screen.getByText("ask panel")).toBeVisible();
+      expect(screen.queryByRole("tablist")).toBeNull();
     });
   });
 });

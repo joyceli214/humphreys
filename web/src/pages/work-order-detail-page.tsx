@@ -39,6 +39,7 @@ import { isPortalWorkOrderTwoColumn, usePortalWidth } from "@/components/layout/
 import { AI_EMAIL_DRAFT_QUERY_PARAM, takeAIEmailDraft, type AIEmailDraftHandoff } from "@/lib/ai-tools/email-handoff";
 import { AI_TOOLS_PERMISSION, openAIToolsWindow } from "@/lib/ai-tools/access";
 import { queueEmailDraft, selectedJobFromDetail } from "@/lib/ai-tools/open-email-drafts";
+import { EMAIL_DRAFT_FEATURES_ENABLED } from "@/lib/ai-tools/email-draft-features";
 import { useManagementPane } from "@/components/ai-tools/management-pane";
 import { EmailPhotoPanel } from "@/components/email-photo-panel";
 import { JobPhotosCard } from "@/components/job-photos-card";
@@ -851,6 +852,7 @@ export default function WorkOrderDetailPage() {
   };
 
   const openEmailDrafts = () => {
+    if (!EMAIL_DRAFT_FEATURES_ENABLED) return;
     queueEmailDraft(selectedJobFromDetail(item), "progress_update");
     if (managementPane.available) managementPane.show();
     else openAIToolsWindow();
@@ -2059,7 +2061,7 @@ export default function WorkOrderDetailPage() {
                 <DropdownMenuItem onClick={() => void openCustomerEmailPreview("job_completed")}>Job Completed Email</DropdownMenuItem>
                 {/* Placement per Justin: under the Email Customer list, after a separator, so it reads as a
                     second action (open Management's Customer Email Drafts with this job) rather than a template. */}
-                {canDraftEmail && (
+                {EMAIL_DRAFT_FEATURES_ENABLED && canDraftEmail && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={openEmailDrafts}>Draft email</DropdownMenuItem>

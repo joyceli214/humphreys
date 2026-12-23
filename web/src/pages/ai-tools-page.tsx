@@ -9,6 +9,7 @@ import { COMMON_CONTACTS_PATH, EMAIL_TEMPLATES_PATH } from "@/lib/ai-tools/email
 import { DockBackButton } from "@/components/ai-tools/dock-back-button";
 import { FOCUS } from "@/components/ai-tools/mgmt-ui";
 import { PENDING_EMAIL_DRAFT_KEY, takePendingEmailDraft } from "@/lib/ai-tools/open-email-drafts";
+import { EMAIL_DRAFT_FEATURES_ENABLED } from "@/lib/ai-tools/email-draft-features";
 import type { EmailDraftTarget } from "@/lib/ai-tools/types";
 
 // The former "Job Summary" tab (components/ai-tools/job-summary-tab.tsx) is
@@ -17,10 +18,20 @@ import type { EmailDraftTarget } from "@/lib/ai-tools/types";
 type MainTab = "ask" | "email";
 type View = MainTab | "mass-update" | "advanced-search";
 
-const TABS: Array<{ key: MainTab; label: string }> = [
+const ALL_TABS: Array<{ key: MainTab; label: string }> = [
   { key: "ask", label: "Ask" },
   { key: "email", label: "Email" }
 ];
+
+// The Email assistant tab is switched off by EMAIL_DRAFT_FEATURES_ENABLED. With
+// Ask as the only tab left, the tab bar is not shown at all.
+const TABS = ALL_TABS.filter((entry) => entry.key !== "email" || EMAIL_DRAFT_FEATURES_ENABLED);
+const SHOW_TAB_BAR = TABS.length > 1;
+
+/** The tab to show for a request; Ask whenever the requested tab is switched off. */
+function availableTab(tab: MainTab): MainTab {
+  return TABS.some((entry) => entry.key === tab) ? tab : "ask";
+}
 
 const MORE_TITLES: Record<"mass-update" | "advanced-search", string> = {
   "mass-update": "Mass Update",
@@ -52,8 +63,9 @@ export default function AIToolsPage() {
   // (split pane or pop-out) via the cross-document storage event / regaining focus.
   useEffect(() => {
     const take = () => {
+      // Always take (clear) a pending draft; while the email features are off it is dropped.
       const target = takePendingEmailDraft();
-      if (!target) return;
+      if (!target || !EMAIL_DRAFT_FEATURES_ENABLED) return;
       setEmailTarget(target);
       setView("email");
       setLastTab("email");
@@ -115,7 +127,8 @@ export default function AIToolsPage() {
     closeMore(false);
   };
 
-  const showTab = (tab: MainTab) => {
+  const showTab = (requested: MainTab) => {
+    const tab = availableTab(requested);
     setView(tab);
     setLastTab(tab);
   };
@@ -179,11 +192,11 @@ export default function AIToolsPage() {
                 className={cn("inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2 text-[16px] font-bold text-[#135f6f] hover:bg-[#ebe6e1]", FOCUS)}
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden />
-                Back to {lastTab === "ask" ? "Ask" : "Email"}
+                Back to {TABS.find((entry) => entry.key === lastTab)?.label ?? "Ask"}
               </button>
               <span className="text-[17px] font-semibold">{MORE_TITLES[view]}</span>
             </div>
-          ) : (
+          ) : SHOW_TAB_BAR ? (
             <div role="tablist" aria-label="Management" className="mb-3 mt-0.5 grid grid-cols-2 rounded-[12px] bg-[#e7e2dc] p-1">
               {TABS.map((entry) => {
                 const active = entry.key === view;
@@ -207,7 +220,7 @@ export default function AIToolsPage() {
                 );
               })}
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Panels stay mounted so switching keeps in-progress work. */}
@@ -215,9 +228,8 @@ export default function AIToolsPage() {
           {TABS.map((entry) => (
             <section
               key={entry.key}
-              role="tabpanel"
               id={`ai-panel-${entry.key}`}
-              aria-labelledby={`ai-tab-${entry.key}`}
+              {...(SHOW_TAB_BAR ? { role: "tabpanel", "aria-labelledby": `ai-tab-${entry.key}` } : { "aria-label": entry.label })}
               hidden={view !== entry.key}
               className={panelClass(view === entry.key)}
             >
