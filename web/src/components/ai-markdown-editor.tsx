@@ -7,8 +7,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import { rehypeSanitizeAllowlist } from "@/lib/rehype-sanitize-allowlist";
-import { Check, PenLine, X } from "lucide-react";
+import { Check, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AIMarkdownEditorToolbar, type AIMode } from "@/components/ai-markdown-editor-toolbar";
+import { appendDraft, dropBlankPromptLines, type WorkOrderDraft, type WorkOrderEditorSection } from "@/lib/work-order-drafts";
 import { cn } from "@/lib/utils";
 
 type AIMarkdownEditorProps = {
@@ -17,10 +19,14 @@ type AIMarkdownEditorProps = {
   onGenerate?: (prompt: string) => Promise<string>;
   onDirectGenerate?: () => Promise<string>;
   replaceOnGenerate?: boolean;
+  section?: WorkOrderEditorSection;
+  isNewJob?: boolean;
   contentEditableClassName?: string;
   plugins?: ComponentProps<typeof MDXEditor>["plugins"];
   className?: string;
 };
+
+export const GRAMMAR_PROMPT = "Proofread and improve grammar/clarity of the current markdown. Fix grammar, spelling and formatting only. Keep all facts and meaning; do not add work or information. Remove blank unanswered prompt lines (numbered lines that end with a colon and have no answer). Return the full corrected markdown only.";
 
 function prependMarkdown(generated: string, existing: string) {
   const top = generated.trim();
@@ -30,18 +36,20 @@ function prependMarkdown(generated: string, existing: string) {
   return `${top}\n\n${bottom}`;
 }
 
-export function AIMarkdownEditor({ markdown, onChange, onGenerate, onDirectGenerate, replaceOnGenerate = false, contentEditableClassName, plugins, className }: AIMarkdownEditorProps) {
+export function AIMarkdownEditor({ markdown, onChange, onGenerate, onDirectGenerate, replaceOnGenerate = false, section, isNewJob = false, contentEditableClassName, plugins, className }: AIMarkdownEditorProps) {
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<MDXEditorMethods | null>(null);
   const currentMarkdownRef = useRef(markdown);
+  const requestRef = useRef(0);
   const [toolbarElement, setToolbarElement] = useState<HTMLElement | null>(null);
   const [prompt, setPrompt] = useState("");
   const [preview, setPreview] = useState("");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  const [mode, setMode] = useState<"prompt" | "direct">("prompt");
+  const [empty, setEmpty] = useState(false);
+  const [draftUndo, setDraftUndo] = useState<{ markdown: string } | null>(null);
+  const [mode, setMode] = useState<AIMode>("prompt");
   const canGenerate = Boolean(onGenerate || onDirectGenerate);
   const trimmedPrompt = prompt.trim();
 
@@ -55,153 +63,134 @@ export function AIMarkdownEditor({ markdown, onChange, onGenerate, onDirectGener
     setToolbarElement(editorContainerRef.current?.querySelector<HTMLElement>(".mdxeditor-toolbar") ?? null);
   }, [plugins]);
 
-  const handleChange = (value: string) => {
+  useEffect(() => () => { requestRef.current += 1; }, []);
+
+  useEffect(() => {
+    if (!draftUndo) return;
+    const timeout = window.setTimeout(() => setDraftUndo(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [draftUndo]);
+
+  const handleChange = (value: string, initialMarkdownNormalize = false) => {
+    // Import normalization is not a user edit (and must not mark intake as touched).
+    if (initialMarkdownNormalize) return;
     currentMarkdownRef.current = value;
     onChange(value);
   };
 
-  const generate = async (previousOutput = "") => {
-    if (!onGenerate || !trimmedPrompt || loading) return;
-    setLoading(true);
+  const setMarkdown = (value: string) => {
+    // Update in place so Lexical keeps its undo history. Emit the exact string,
+    // including whitespace, after the editor has imported the markdown.
+    editorRef.current?.setMarkdown(value);
+    handleChange(value);
+  };
+
+  const generate = async (nextMode: AIMode, previousOutput = "") => {
+    if (loading) return;
+    if (nextMode === "prompt" && (!onGenerate || !trimmedPrompt)) return;
+    if (nextMode === "direct" && (!onDirectGenerate || isNewJob)) return;
+    if (nextMode === "grammar" && !onGenerate) return;
+    setMode(nextMode);
+    setOpen(true);
     setError("");
+    setEmpty(false);
+    if (nextMode === "grammar" && !currentMarkdownRef.current.trim()) {
+      setPreview("");
+      setEmpty(true);
+      return;
+    }
+    setLoading(true);
+    const request = ++requestRef.current;
     try {
-      const nextPrompt = previousOutput.trim()
+      const nextPrompt = nextMode === "grammar" ? GRAMMAR_PROMPT : previousOutput.trim()
         ? `Refine the previous output using this instruction:\n${trimmedPrompt}\n\nPrevious output:\n${previousOutput.trim()}`
         : trimmedPrompt;
-      setPreview((await onGenerate(nextPrompt)).trim());
+      const result = nextMode === "direct" ? await onDirectGenerate!() : await onGenerate!(nextPrompt);
+      if (request === requestRef.current) setPreview((nextMode === "grammar" ? dropBlankPromptLines(result) : result).trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate text");
+      if (request === requestRef.current) setError(err instanceof Error ? err.message : "Failed to generate text");
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   };
 
-  const directGenerate = async () => {
-    if (!onDirectGenerate || loading) return;
-    setMode("direct");
-    setOpen(true);
+  const openAI = (nextMode: AIMode) => {
     setPreview("");
     setError("");
-    setLoading(true);
-    try {
-      setPreview((await onDirectGenerate()).trim());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate text");
-    } finally {
-      setLoading(false);
-    }
+    setEmpty(false);
+    setMode(nextMode);
+    setOpen(true);
+    if (nextMode !== "prompt") void generate(nextMode);
+  };
+
+  const close = () => {
+    requestRef.current += 1;
+    setLoading(false);
+    setOpen(false);
+    setPreview("");
+    setError("");
   };
 
   const accept = () => {
     if (!preview.trim()) return;
-    const value = mode === "prompt" && replaceOnGenerate ? preview.trim() : prependMarkdown(preview, currentMarkdownRef.current);
-    handleChange(value);
-    // Replace the content in place rather than remounting the editor (which
-    // would discard the Lexical undo history), so the user can still undo it.
-    editorRef.current?.setMarkdown(value);
-    setOpen(false);
+    const value = mode === "grammar" || (mode === "prompt" && replaceOnGenerate) ? preview.trim() : prependMarkdown(preview, currentMarkdownRef.current);
+    setMarkdown(value);
+    setDraftUndo(null);
     setPrompt("");
-    setPreview("");
-    setError("");
+    close();
   };
 
-  const close = () => {
-    setOpen(false);
-    setPreview("");
-    setError("");
+  const insertDraft = (draft: WorkOrderDraft) => {
+    const before = currentMarkdownRef.current;
+    setMarkdown(appendDraft(before, draft.body));
+    setDraftUndo({ markdown: before });
   };
+
+  const title = mode === "grammar" ? "Grammar check & Reformat" : mode === "direct" ? "Quick generate by history" : "Custom input";
 
   return (
-    <div className={cn("space-y-2", className)}>
-      <div ref={editorContainerRef} className="rounded-md border border-input bg-white p-2 [&_.mdxeditor-toolbar]:flex-wrap [&_.mdxeditor-toolbar]:overflow-x-visible">
-        {canGenerate && toolbarElement && createPortal(
-          <div className="order-first flex shrink-0 items-center gap-1">
-            {onGenerate && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-10 w-10 md:h-8 md:w-8 p-0 text-muted-foreground hover:text-foreground"
-                disabled={loading}
-                onClick={() => {
-                  setMode("prompt");
-                  setPreview("");
-                  setError("");
-                  setOpen(mode === "prompt" ? !open : true);
-                }}
-                aria-label="Proofread"
-                title="Proofread"
-              >
-                <PenLine className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
-            {onDirectGenerate && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-10 md:h-8 px-2 text-muted-foreground hover:text-foreground"
-                disabled={loading}
-                onClick={() => void directGenerate()}
-                aria-label="Direct Gen"
-                title="Direct Gen"
-              >
-                Direct Gen
-              </Button>
-            )}
-          </div>,
+    <div className={cn("min-w-0 space-y-2", className)}>
+      <div ref={editorContainerRef} className="ai-markdown-editor min-w-0 rounded-md border border-input bg-white p-2">
+        {(canGenerate || section) && toolbarElement && createPortal(
+          <AIMarkdownEditorToolbar containerRef={editorContainerRef} markdown={markdown} section={section} isNewJob={isNewJob}
+            canProofread={Boolean(onGenerate)} canUseHistory={Boolean(onDirectGenerate)} loading={loading} onAI={openAI} onDraft={insertDraft} />,
           toolbarElement
         )}
-        <MDXEditor
-          ref={editorRef}
-          markdown={markdown}
-          contentEditableClassName={contentEditableClassName}
-          onChange={handleChange}
-          plugins={plugins}
-        />
+        <MDXEditor ref={editorRef} markdown={markdown} contentEditableClassName={contentEditableClassName} onChange={handleChange} plugins={plugins} />
       </div>
+
+      {draftUndo && <div role="status" className="flex w-fit items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-sm text-emerald-800">
+        Draft inserted · <Button type="button" variant="ghost" className="h-11 px-2 lg:h-8" onClick={() => { setMarkdown(draftUndo.markdown); setDraftUndo(null); }}>Undo</Button>
+      </div>}
 
       {open && canGenerate && (
         <div className="rounded-md border border-border bg-white p-3 shadow-sm">
-          <div className="flex items-start gap-2">
-            <PenLine className="mt-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            {mode === "prompt" && (
-              <>
-                <textarea
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  rows={preview ? 2 : 1}
-                  placeholder="What should AI fix or improve?"
-                  className="min-h-10 flex-1 resize-y rounded-md border border-input bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                />
-                <Button type="button" variant={preview ? "outline" : "default"} onClick={() => void generate(preview)} disabled={loading || !trimmedPrompt}>
-                  {loading ? "Creating..." : preview ? "Refine" : "Create"}
-                </Button>
-              </>
-            )}
-            {mode === "direct" && loading && <p role="status" className="flex-1 py-2 text-sm text-muted-foreground">Creating...</p>}
-            {preview && (
-              <Button type="button" onClick={accept} disabled={loading}>
-                <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                {mode === "prompt" && replaceOnGenerate ? "Replace" : "Insert"}
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="sm" className="h-10 w-10 p-0" onClick={close} disabled={loading} aria-label="Close AI preview">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
+          <div className="mb-2 flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <h4 className="flex-1 text-sm font-medium">{title}</h4>
+            <Button type="button" variant="ghost" size="sm" className="h-11 w-11 p-0 lg:h-8 lg:w-8" onClick={close} aria-label="Close AI preview"><X className="h-4 w-4" aria-hidden="true" /></Button>
           </div>
-
-          {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
-
-          {preview && (
-            <div className="mt-3 rounded-md border border-border p-3">
-              <div className="prose prose-sm max-w-none text-sm leading-6">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitizeAllowlist]}>
-                  {preview}
-                </ReactMarkdown>
-              </div>
+          {mode === "prompt" && <div className="flex flex-wrap items-start gap-2">
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={preview ? 2 : 1}
+              placeholder="What should AI fix or improve?" aria-label="What should AI fix or improve?"
+              className="min-h-11 min-w-0 flex-[1_1_200px] resize-y rounded-md border border-input bg-muted/40 px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary lg:text-sm" />
+            <Button type="button" className="h-11 lg:h-9" variant={preview ? "outline" : "default"} onClick={() => void generate("prompt", preview)} disabled={loading || !trimmedPrompt}>
+              {preview ? "Refine" : "Create"}
+            </Button>
+          </div>}
+          {loading && <p role="status" className="py-2 text-sm text-muted-foreground">Creating...</p>}
+          {empty && <p className="py-2 text-sm text-muted-foreground">This box is empty. Type something first, or use Draft ▾.</p>}
+          {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+          {preview && <div className="mt-3 rounded-md border border-border p-3">
+            <div className="prose prose-sm max-w-none break-words text-sm leading-6">
+              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitizeAllowlist]}>{preview}</ReactMarkdown>
             </div>
-          )}
+          </div>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {error && <Button type="button" className="h-11 lg:h-9" variant="outline" disabled={loading} onClick={() => void generate(mode, preview)}>Try again</Button>}
+            {preview && <Button type="button" className="h-11 lg:h-9" onClick={accept} disabled={loading}><Check className="mr-2 h-4 w-4" aria-hidden="true" />{mode === "grammar" || (mode === "prompt" && replaceOnGenerate) ? "Replace" : "Insert"}</Button>}
+            <Button type="button" className="h-11 lg:h-9" variant="ghost" onClick={close}>Cancel</Button>
+          </div>
         </div>
       )}
     </div>

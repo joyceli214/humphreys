@@ -47,6 +47,60 @@ body {
   padding-left: 1.5rem !important;
 }
 
+/* Touch targets apply only to work order editors, including their portalled tools. */
+.ai-markdown-editor .mdxeditor-toolbar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.ai-markdown-editor .mdxeditor-toolbar button {
+  height: 44px;
+  min-width: 44px;
+  border-radius: 4px;
+}
+
+.ai-markdown-editor .mdxeditor-toolbar button[data-toolbar-item] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-markdown-editor .mdxeditor-toolbar button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--primary));
+}
+
+.ai-markdown-editor .mdxeditor-toolbar > div {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .ai-markdown-editor .mdxeditor-toolbar button {
+    height: 32px;
+    min-width: 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ai-markdown-editor .ai-editor-tools {
+    flex: 1 1 100%;
+    padding-bottom: 6px;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .ai-markdown-editor .ai-editor-trigger {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .ai-markdown-editor .ai-editor-divider {
+    display: none;
+  }
+}
+
 /* Keep only file-upload in MDX image dialog (hide URL / alt / title fields). */
 [class*="dialogContent"] form [class*="formField"]:has(> label[for="src"]),
 [class*="dialogContent"] form [class*="formField"]:has(> label[for="alt"]),

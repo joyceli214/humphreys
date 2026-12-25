@@ -1957,6 +1957,7 @@ export default function WorkOrderDetailPage() {
         <div className="md:col-span-2">
           <label className="mb-1 block text-sm text-muted-foreground">Details</label>
           <AIMarkdownEditor
+            section="repair_log"
             markdown={repairLogForm.details}
             contentEditableClassName={workNotesEditorContentClassName}
             onChange={handleRepairLogDetailsChange}
@@ -2297,6 +2298,7 @@ export default function WorkOrderDetailPage() {
                 <div>
                   <label className="mb-1 block text-sm text-muted-foreground">Problem Description</label>
                   <AIMarkdownEditor
+                    section="problem_description"
                     markdown={workNotesForm.problem_description}
                     contentEditableClassName={workNotesEditorContentClassName}
                     onChange={handleProblemDescriptionChange}
@@ -2309,6 +2311,7 @@ export default function WorkOrderDetailPage() {
                 <div>
                   <label className="mb-1 block text-sm text-muted-foreground">Work Done</label>
                   <AIMarkdownEditor
+                    section="work_done"
                     markdown={workNotesForm.work_done}
                     contentEditableClassName={workNotesEditorContentClassName}
                     onChange={handleWorkDoneChange}

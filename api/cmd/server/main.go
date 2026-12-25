@@ -23,6 +23,7 @@ import (
 	"humphreys/api/internal/modules/uploads"
 	"humphreys/api/internal/modules/userpreferences"
 	"humphreys/api/internal/modules/users"
+	"humphreys/api/internal/modules/workorderdrafts"
 	"humphreys/api/internal/modules/workorders"
 
 	"github.com/gin-gonic/gin"
@@ -74,6 +75,7 @@ func main() {
 	catalogHandler := catalog.New(pool)
 	aiSettingsHandler := aisettings.New(pool)
 	emailTemplatesHandler := emailtemplates.New(pool)
+	workOrderDraftsHandler := workorderdrafts.New(pool)
 	workOrdersHandler := workorders.New(pool)
 	uploadsHandler := uploads.New(cfg)
 	userPreferencesHandler := userpreferences.New(pool)
@@ -101,6 +103,7 @@ func main() {
 	catalog.RegisterRoutes(authed, catalogHandler)
 	aisettings.RegisterRoutes(authed, aiSettingsHandler)
 	emailtemplates.RegisterRoutes(authed, emailTemplatesHandler)
+	workorderdrafts.RegisterRoutes(authed, workOrderDraftsHandler)
 	workorders.RegisterRoutes(authed, workOrdersHandler)
 	workorders.RegisterAIToolsRoutes(authed, workOrdersHandler)
 	uploads.RegisterRoutes(authed, uploadsHandler)

@@ -59,6 +59,14 @@ export default function App() {
         }
       />
       <Route
+        path="/work-orders/new"
+        element={
+          <ProtectedShell>
+            <WorkOrderCreatePage />
+          </ProtectedShell>
+        }
+      />
+      <Route
         path="/work-orders/:referenceId"
         element={
           <ProtectedShell>

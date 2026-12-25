@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "@/lib/api/client";
+import { fetchWorkOrderDrafts, NEW_JOB_DEFAULT_FALLBACK } from "@/lib/work-order-drafts";
 import type { LookupOption, WorkOrderListItem } from "@/lib/api/generated/types";
 import { useAuth } from "@/lib/auth/auth-context";
 import { Badge } from "@/components/ui/badge";
@@ -156,7 +157,7 @@ const workNotesEditorPlugins = [
 ];
 
 const workNotesEditorContentClassName =
-  "min-h-28 px-3 py-2 text-sm leading-6 " +
+  "min-h-28 px-3 py-2 text-base lg:text-sm leading-6 " +
   "[&_p]:mb-2 [&_p:last-child]:mb-0 " +
   "[&_strong]:font-semibold [&_em]:italic [&_u]:underline " +
   "[&_a]:text-primary [&_a]:underline " +
@@ -295,6 +296,7 @@ export default function WorkOrderCreatePage() {
   const waitForSentinelExitRef = useRef(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreateFormState>(initialCreateFormState);
+  const problemDescriptionTouched = useRef(false);
   const [creating, setCreating] = useState(false);
   const [paymentMethods, setPaymentMethods] = useState<LookupOption[]>([]);
   const [itemOptions, setItemOptions] = useState<LookupOption[]>([]);
@@ -372,7 +374,10 @@ export default function WorkOrderCreatePage() {
   const setNewCustomerProvince = (value: string) => setCreateForm((prev) => ({ ...prev, newCustomerProvince: value }));
   const setNewCustomerPostalCode = (value: string) => setCreateForm((prev) => ({ ...prev, newCustomerPostalCode: value }));
   const setNewCustomerRemark = (value: string) => setCreateForm((prev) => ({ ...prev, newCustomerRemark: value }));
-  const setProblemDescription = (value: string) => setCreateForm((prev) => ({ ...prev, problemDescription: value }));
+  const setProblemDescription = (value: string) => {
+    problemDescriptionTouched.current = true;
+    setCreateForm((prev) => ({ ...prev, problemDescription: value }));
+  };
   const generateProblemDescriptionMarkdown = async (prompt: string) => {
     const res = await apiClient.generateAIMarkdown({
       field: "problem_description",
@@ -589,6 +594,7 @@ export default function WorkOrderCreatePage() {
   };
 
   const resetCreateForm = () => {
+    problemDescriptionTouched.current = false;
     setCreateForm(initialCreateFormState);
   };
 
@@ -622,6 +628,18 @@ export default function WorkOrderCreatePage() {
     resetCreateForm();
     navigate("/work-orders");
   };
+
+  useEffect(() => {
+    if (!createOpen || creationMode !== "new_job") return;
+    let active = true;
+    void fetchWorkOrderDrafts().then((drafts) => {
+      if (!active || problemDescriptionTouched.current) return;
+      const body = drafts.find((draft) => draft.section === "new_job_default")?.body ?? NEW_JOB_DEFAULT_FALLBACK;
+      setCreateForm((previous) => previous.problemDescription.trim() || problemDescriptionTouched.current
+        ? previous : { ...previous, problemDescription: body });
+    });
+    return () => { active = false; };
+  }, [createOpen, creationMode]);
 
   useEffect(() => {
     if (!canCreateWorkOrders) return;
@@ -1131,6 +1149,8 @@ export default function WorkOrderCreatePage() {
                 <div className="space-y-1">
                   <label className="text-sm">Problem Description</label>
                   <AIMarkdownEditor
+                    section="problem_description"
+                    isNewJob
                     markdown={problemDescription}
                     contentEditableClassName={workNotesEditorContentClassName}
                     onChange={setProblemDescription}

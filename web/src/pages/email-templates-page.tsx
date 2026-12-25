@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { WorkOrderDraftsSection } from "@/components/work-order-drafts-section";
 import { MDXEditor, type DirectiveDescriptor, type MDXEditorMethods } from "@mdxeditor/editor";
 import {
   BoldItalicUnderlineToggles,
@@ -321,6 +322,8 @@ export default function EmailTemplatesPage() {
 
         </div>
       )}
+
+      <WorkOrderDraftsSection />
 
       <Dialog open={testDialogOpen} onOpenChange={(open) => !sendingTest && setTestDialogOpen(open)}>
         <DialogContent>

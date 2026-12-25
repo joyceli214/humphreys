@@ -22,6 +22,7 @@ import type {
 } from "@/lib/api/generated/types";
 import type { WorkOrderLayout } from "@/lib/work-order-layout";
 import type { EmailPhoto } from "@/lib/email-photos";
+import type { WorkOrderDraft, WorkOrderDraftInput, WorkOrderDraftSection } from "@/lib/work-order-drafts";
 import type {
   AISearchFilters,
   AISearchInterpretResponse,
@@ -705,6 +706,22 @@ export class APIClient {
 
   listEmailTemplates() {
     return this.request<{ items: EmailTemplate[] }>("/email-templates");
+  }
+
+  listWorkOrderDrafts(section?: WorkOrderDraftSection) {
+    return this.request<{ items: WorkOrderDraft[] }>(`/work-order-drafts${section ? `?section=${encodeURIComponent(section)}` : ""}`);
+  }
+
+  createWorkOrderDraft(payload: WorkOrderDraftInput) {
+    return this.request<WorkOrderDraft>("/work-order-drafts", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  updateWorkOrderDraft(id: number, payload: WorkOrderDraftInput) {
+    return this.request<WorkOrderDraft>(`/work-order-drafts/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+  }
+
+  deleteWorkOrderDraft(id: number) {
+    return this.request<{ deleted: boolean }>(`/work-order-drafts/${id}`, { method: "DELETE" });
   }
 
   updateEmailTemplate(key: EmailTemplateKey, payload: { subject_template: string; body_template: string }) {

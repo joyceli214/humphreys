@@ -191,7 +191,7 @@ export const workNotesEditorPlugins = [
 ];
 
 export const workNotesEditorContentClassName =
-  "min-h-28 px-3 py-2 text-base md:text-sm leading-6 " +
+  "min-h-28 px-3 py-2 text-base lg:text-sm leading-6 " +
   "[&_p]:mb-2 [&_p:last-child]:mb-0 " +
   "[&_strong]:font-semibold [&_em]:italic [&_u]:underline " +
   "[&_a]:text-primary [&_a]:underline " +
