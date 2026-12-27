@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { apiClient } from "@/lib/api/client";
 import {
   WORK_ORDER_DRAFT_LABELS,
@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const controlClass = "h-11 lg:h-9";
+const tabId = (section: WorkOrderDraftSection) => `work-order-drafts-tab-${section}`;
+const panelId = (section: WorkOrderDraftSection) => `work-order-drafts-panel-${section}`;
 const emptyForm: WorkOrderDraftInput = { section: "repair_log", title: "", hint: "", body: "" };
 
 export function WorkOrderDraftsSection() {
@@ -30,6 +32,8 @@ export function WorkOrderDraftsSection() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<WorkOrderDraft | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [selected, setSelected] = useState<WorkOrderDraftSection>(WORK_ORDER_DRAFT_SECTIONS[0]);
+  const tabRefs = useRef<Partial<Record<WorkOrderDraftSection, HTMLButtonElement | null>>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,6 +79,17 @@ export function WorkOrderDraftsSection() {
     }
   };
 
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = WORK_ORDER_DRAFT_SECTIONS.indexOf(selected);
+    const last = WORK_ORDER_DRAFT_SECTIONS.length - 1;
+    const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const section = WORK_ORDER_DRAFT_SECTIONS[next];
+    setSelected(section);
+    tabRefs.current[section]?.focus();
+  };
+
   const remove = async () => {
     if (!deleting) return;
     setSaving(true);
@@ -91,39 +106,47 @@ export function WorkOrderDraftsSection() {
     }
   };
 
+  const drafts = items.filter((draft) => draft.section === selected).sort((a, b) => a.sort_order - b.sort_order);
+
   return (
-    <section aria-labelledby="work-order-drafts-heading" className="min-w-0 space-y-4 border-t border-border pt-6">
-      <div>
-        <h2 id="work-order-drafts-heading" className="text-xl font-semibold">Work Order Drafts</h2>
-        <p className="text-sm text-muted-foreground">Drafts shown in the Draft ▾ menu of work order editors.</p>
+    <div className="min-w-0 space-y-4">
+      <div role="tablist" aria-label="Draft sections" className="flex flex-wrap gap-2">
+        {WORK_ORDER_DRAFT_SECTIONS.map((section) => {
+          const active = section === selected;
+          return <button key={section} ref={(el) => { tabRefs.current[section] = el; }} type="button" role="tab"
+            id={tabId(section)} aria-selected={active} aria-controls={panelId(section)} tabIndex={active ? 0 : -1}
+            onClick={() => setSelected(section)} onKeyDown={onTabKeyDown}
+            className={`h-11 rounded-md border px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary lg:h-9 ${
+              active ? "border-transparent bg-accent text-accent-foreground" : "border-border bg-white hover:bg-muted"}`}>
+            {WORK_ORDER_DRAFT_LABELS[section]}
+          </button>;
+        })}
       </div>
-      {loading && <p role="status" className="text-sm text-muted-foreground">Loading work order drafts...</p>}
-      {error && <div role="alert" className="space-y-2 text-sm text-destructive">
-        <p>{error}</p><Button type="button" variant="outline" className={controlClass} onClick={() => void load()}>Retry</Button>
-      </div>}
-      {!loading && !error && WORK_ORDER_DRAFT_SECTIONS.map((section) => {
-        const drafts = items.filter((draft) => draft.section === section).sort((a, b) => a.sort_order - b.sort_order);
-        return <section key={section} aria-label={WORK_ORDER_DRAFT_LABELS[section]} className="min-w-0 space-y-3 rounded-lg border border-border bg-white p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">{WORK_ORDER_DRAFT_LABELS[section]}</h3>
-            <Button type="button" variant="outline" className={controlClass} onClick={() => openForm(section)}>Add draft</Button>
-          </div>
-          {drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts in this group.</p>}
-          {drafts.map((draft) => <article key={draft.id} className="min-w-0 space-y-2 border-t border-border pt-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1 break-words">
-                <h4 className="text-sm font-semibold">{draft.title}</h4>
-                {draft.hint && <p className="text-sm text-muted-foreground">{draft.hint}</p>}
-              </div>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" className={controlClass} onClick={() => openForm(section, draft)}>Edit</Button>
-                <Button type="button" variant="outline" className={controlClass} onClick={() => { setDeleting(draft); setDeleteError(""); }}>Delete</Button>
-              </div>
+      <section role="tabpanel" id={panelId(selected)} aria-labelledby={tabId(selected)} tabIndex={0}
+        className="min-w-0 space-y-3 rounded-lg border border-border bg-white p-4 outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{WORK_ORDER_DRAFT_LABELS[selected]}</h2>
+          <Button type="button" variant="outline" className={controlClass} onClick={() => openForm(selected)}>Add draft</Button>
+        </div>
+        {loading && <p role="status" className="text-sm text-muted-foreground">Loading work order drafts...</p>}
+        {error && <div role="alert" className="space-y-2 text-sm text-destructive">
+          <p>{error}</p><Button type="button" variant="outline" className={controlClass} onClick={() => void load()}>Retry</Button>
+        </div>}
+        {!loading && !error && drafts.length === 0 && <p className="text-sm text-muted-foreground">No drafts in this group.</p>}
+        {!loading && !error && drafts.map((draft) => <article key={draft.id} className="min-w-0 space-y-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 break-words">
+              <h3 className="text-sm font-semibold">{draft.title}</h3>
+              {draft.hint && <p className="text-sm text-muted-foreground">{draft.hint}</p>}
             </div>
-            <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 text-sm">{draft.body}</p>
-          </article>)}
-        </section>;
-      })}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className={controlClass} onClick={() => openForm(draft.section, draft)}>Edit</Button>
+              <Button type="button" variant="outline" className={controlClass} onClick={() => { setDeleting(draft); setDeleteError(""); }}>Delete</Button>
+            </div>
+          </div>
+          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 text-sm">{draft.body}</p>
+        </article>)}
+      </section>
       <Dialog open={formOpen} onOpenChange={(open) => { if (!saving) setFormOpen(open); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogTitle className="text-lg font-semibold">{editing ? "Edit draft" : "Add draft"}</DialogTitle>
@@ -174,6 +197,6 @@ export function WorkOrderDraftsSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </div>
   );
 }

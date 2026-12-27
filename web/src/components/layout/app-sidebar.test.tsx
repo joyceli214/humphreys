@@ -62,3 +62,28 @@ describe("AppSidebar Management row", () => {
     expect(screen.queryByRole("link", { name: "Parts Requests" })).not.toBeInTheDocument();
   });
 });
+
+describe("AppSidebar Work Order Drafts link", () => {
+  it("lists Work Order Drafts with an icon directly below Email Templates in Config", () => {
+    render(
+      <MemoryRouter initialEntries={["/work-order-drafts"]}>
+        <AppSidebar />
+      </MemoryRouter>
+    );
+    // The Config group opens because the active route belongs to it.
+    const links = screen.getAllByRole("link").map((link) => link.textContent);
+    const index = links.indexOf("Email Templates");
+    expect(index).toBeGreaterThan(-1);
+    expect(links[index + 1]).toBe("Work Order Drafts");
+    const link = screen.getByRole("link", { name: "Work Order Drafts" });
+    expect(link).toHaveAttribute("href", "/work-order-drafts");
+    expect(link).toHaveClass("bg-accent");
+    expect(link.querySelector("svg")).not.toBeNull();
+  });
+
+  it("is hidden without work_orders:update", () => {
+    auth.scope = STAFF_SCOPE;
+    renderSidebar();
+    expect(screen.queryByRole("link", { name: "Work Order Drafts" })).not.toBeInTheDocument();
+  });
+});

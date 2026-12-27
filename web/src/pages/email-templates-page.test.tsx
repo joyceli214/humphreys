@@ -7,9 +7,6 @@ const listEmailTemplates = vi.fn();
 const updateEmailTemplate = vi.fn();
 const sendTestEmailTemplate = vi.fn();
 const listWorkOrderDrafts = vi.fn();
-const createWorkOrderDraft = vi.fn();
-const updateWorkOrderDraft = vi.fn();
-const deleteWorkOrderDraft = vi.fn();
 const alerts = { success: vi.fn(), error: vi.fn() };
 
 vi.mock("@/lib/api/client", () => ({
@@ -17,10 +14,7 @@ vi.mock("@/lib/api/client", () => ({
     listEmailTemplates: (...a: unknown[]) => listEmailTemplates(...a),
     updateEmailTemplate: (...a: unknown[]) => updateEmailTemplate(...a),
     sendTestEmailTemplate: (...a: unknown[]) => sendTestEmailTemplate(...a),
-    listWorkOrderDrafts: (...a: unknown[]) => listWorkOrderDrafts(...a),
-    createWorkOrderDraft: (...a: unknown[]) => createWorkOrderDraft(...a),
-    updateWorkOrderDraft: (...a: unknown[]) => updateWorkOrderDraft(...a),
-    deleteWorkOrderDraft: (...a: unknown[]) => deleteWorkOrderDraft(...a)
+    listWorkOrderDrafts: (...a: unknown[]) => listWorkOrderDrafts(...a)
   }
 }));
 vi.mock("@/lib/auth/auth-context", () => ({
@@ -73,7 +67,6 @@ vi.mock("@mdxeditor/editor/style.css", () => ({}));
 
 import EmailTemplatesPage from "@/pages/email-templates-page";
 import { DEFAULT_EMAIL_TEMPLATES } from "@/lib/email-templates";
-import { FALLBACK_WORK_ORDER_DRAFTS, fetchWorkOrderDrafts, invalidateWorkOrderDrafts } from "@/lib/work-order-drafts";
 import { initialTemplateKey } from "@/pages/email-templates-page";
 
 function apiItems() {
@@ -88,11 +81,7 @@ beforeEach(() => {
     Promise.resolve({ ...DEFAULT_EMAIL_TEMPLATES[key as keyof typeof DEFAULT_EMAIL_TEMPLATES], ...payload, updated_at: "" })
   );
   sendTestEmailTemplate.mockResolvedValue({ sent: true });
-  listWorkOrderDrafts.mockResolvedValue({ items: FALLBACK_WORK_ORDER_DRAFTS });
-  createWorkOrderDraft.mockResolvedValue({});
-  updateWorkOrderDraft.mockResolvedValue({});
-  deleteWorkOrderDraft.mockResolvedValue({ deleted: true });
-  invalidateWorkOrderDrafts();
+  listWorkOrderDrafts.mockResolvedValue({ items: [] });
 });
 afterEach(cleanup);
 
@@ -117,7 +106,7 @@ describe("EmailTemplatesPage while the email-draft features are off", () => {
     expect(screen.getByText("Customize Customer emails. Fields you insert fill in from the job.")).toBeInTheDocument();
     expect(screen.queryByText("Customize Customer, Supplier, and Shop emails. Fields you insert fill in from the job.")).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Job Started Email" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Work Order Drafts" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Work Order Drafts" })).toBeNull();
   });
 
   it("falls back to the Customer default for ?key= and ?kind= links to hidden templates", async () => {
@@ -222,77 +211,17 @@ describe("EmailTemplatesPage groups while the email-draft features are on", () =
   });
 });
 
-describe("Work Order Drafts management", () => {
-  it("is shown whether the email-draft features are on or off", async () => {
+describe("Work Order Drafts moved to their own page", () => {
+  it("is not shown on Email Templates whether the email-draft features are on or off", async () => {
     for (const enabled of [false, true]) {
       draftFlag.enabled = enabled;
       renderPage();
-      expect(screen.getByRole("region", { name: "Work Order Drafts" })).toBeInTheDocument();
-      expect(await screen.findByRole("region", { name: "Repair Log" })).toBeInTheDocument();
+      await screen.findByRole("navigation", { name: "Templates" });
+      expect(screen.queryByRole("region", { name: "Work Order Drafts" })).toBeNull();
+      expect(screen.queryByText(/work order drafts?/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Add draft" })).toBeNull();
+      expect(listWorkOrderDrafts).not.toHaveBeenCalled();
       cleanup();
     }
-  });
-
-  it("renders all four groups below the existing email templates", async () => {
-    renderPage();
-    const drafts = screen.getByRole("region", { name: "Work Order Drafts" });
-    for (const name of ["Repair Log", "Problem Description", "Work Done", "New Job default"]) {
-      expect(await within(drafts).findByRole("region", { name })).toBeInTheDocument();
-    }
-    expect(within(drafts).getByText("First bench check and findings")).toBeInTheDocument();
-    expect(within(drafts).getByText("6-question intake checklist")).toBeInTheDocument();
-    expect(within(drafts).getAllByRole("button", { name: "Add draft" })).toHaveLength(4);
-  });
-
-  it("preselects a section, validates fields, preserves body whitespace, and refreshes the cache after save", async () => {
-    await fetchWorkOrderDrafts();
-    renderPage();
-    const group = await screen.findByRole("region", { name: "Work Done" });
-    fireEvent.click(within(group).getByRole("button", { name: "Add draft" }));
-    const dialog = screen.getByRole("dialog", { name: "Add draft" });
-    expect(within(dialog).getByLabelText("Section")).toHaveValue("work_done");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByText("Title is required.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Body is required.")).toBeInTheDocument();
-    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: " New title " } });
-    fireEvent.change(within(dialog).getByLabelText("Short hint (optional)"), { target: { value: " Hint " } });
-    fireEvent.change(within(dialog).getByLabelText("Body"), { target: { value: "1. Label: \n" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(createWorkOrderDraft).toHaveBeenCalledWith({ section: "work_done", title: "New title", hint: "Hint", body: "1. Label: \n" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const count = listWorkOrderDrafts.mock.calls.length;
-    await fetchWorkOrderDrafts();
-    expect(listWorkOrderDrafts.mock.calls.length).toBe(count + 1);
-  });
-
-  it("loads an existing draft into Edit and requires confirmation before deletion", async () => {
-    renderPage();
-    let group = await screen.findByRole("region", { name: "New Job default" });
-    fireEvent.click(within(group).getByRole("button", { name: "Edit" }));
-    const dialog = screen.getByRole("dialog", { name: "Edit draft" });
-    expect(within(dialog).getByLabelText("Body")).toHaveValue(FALLBACK_WORK_ORDER_DRAFTS[18].body);
-    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Edited checklist" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateWorkOrderDraft).toHaveBeenCalledWith(-19, expect.objectContaining({ title: "Edited checklist" })));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    group = await screen.findByRole("region", { name: "New Job default" });
-    fireEvent.click(within(group).getByRole("button", { name: "Delete" }));
-    expect(deleteWorkOrderDraft).not.toHaveBeenCalled();
-    let confirmation = screen.getByRole("alertdialog", { name: "Delete draft?" });
-    expect(within(confirmation).getByText(/6-question intake checklist/)).toBeInTheDocument();
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
-    expect(deleteWorkOrderDraft).not.toHaveBeenCalled();
-    fireEvent.click(within(group).getByRole("button", { name: "Delete" }));
-    confirmation = screen.getByRole("alertdialog", { name: "Delete draft?" });
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(deleteWorkOrderDraft).toHaveBeenCalledWith(-19));
-  });
-
-  it("shows a load error and Retry, then empty groups", async () => {
-    listWorkOrderDrafts.mockRejectedValueOnce(new Error("Drafts offline")).mockResolvedValueOnce({ items: [] });
-    renderPage();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Drafts offline");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.getAllByText("No drafts in this group.")).toHaveLength(4));
   });
 });
