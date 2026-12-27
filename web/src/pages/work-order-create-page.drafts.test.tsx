@@ -4,18 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/lib/api/client";
 import { FALLBACK_WORK_ORDER_DRAFTS, NEW_JOB_DEFAULT_FALLBACK, invalidateWorkOrderDrafts } from "@/lib/work-order-drafts";
 import WorkOrderCreatePage from "./work-order-create-page";
+import { MDXEditor, type RealmPlugin } from "@mdxeditor/editor";
 
 const state = vi.hoisted(() => ({ hasPermission: () => true, alerts: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/auth/auth-context", () => ({ useAuth: () => ({ hasPermission: state.hasPermission }) }));
 vi.mock("@/lib/alerts/alert-context", () => ({ useAlerts: () => state.alerts }));
 vi.mock("@/components/ai-markdown-editor", () => ({
-  AIMarkdownEditor: ({ markdown, onChange }: { markdown: string; onChange: (value: string) => void }) => <textarea aria-label="Problem Description editor" value={markdown} onChange={(event) => onChange(event.target.value)} />
+  AIMarkdownEditor: ({ markdown, onChange, plugins }: { markdown: string; onChange: (value: string) => void; plugins: RealmPlugin[] }) => <><textarea aria-label="Problem Description editor" value={markdown} onChange={(event) => onChange(event.target.value)} /><MDXEditor markdown="" plugins={plugins} /></>
 }));
 vi.mock("@/components/work-order-dropdowns/customer-searchable-dropdown", () => ({
   CustomerSearchableDropdown: ({ onChange }: { onChange: (option: unknown) => void }) => <button type="button" onClick={() => onChange({ id: 1, label: "Test Customer", first_name: "Test", home_phone: "4165550100" })}>Choose customer</button>
 }));
 
 beforeEach(() => {
+  window.matchMedia ??= vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() });
   invalidateWorkOrderDrafts();
   for (const method of ["listWorkOrders", "listDropdownManagement", "listPaymentMethods", "listItems", "listBrands", "listLocations"] as const) {
     vi.spyOn(apiClient, method).mockResolvedValue({ items: [] });
@@ -60,4 +62,12 @@ describe("New Job draft prefill", () => {
     expect(await screen.findByLabelText("Problem Description editor")).toHaveValue("");
     expect(apiClient.listWorkOrderDrafts).not.toHaveBeenCalled();
   });
+});
+
+it("shows Camera and Gallery in New Job's actual toolbar", async () => {
+  window.matchMedia ??= vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() });
+  await openEquipment();
+  expect(screen.getByRole("button", { name: "Camera: take photos" })).toHaveTextContent("Camera");
+  expect(screen.getByRole("button", { name: "Gallery: choose photos" })).toHaveTextContent("Gallery");
+  expect(screen.queryByRole("button", { name: "Insert image" })).toBeNull();
 });

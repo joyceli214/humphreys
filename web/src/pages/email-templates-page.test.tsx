@@ -29,7 +29,8 @@ vi.mock("@/lib/auth/auth-context", () => ({
 vi.mock("@/lib/alerts/alert-context", () => ({ useAlerts: () => alerts }));
 
 // MDXEditor does not run in jsdom: a textarea stand-in with the same props.
-vi.mock("@mdxeditor/editor", () => {
+vi.mock("@mdxeditor/editor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@mdxeditor/editor")>();
   const MDXEditor = forwardRef(function MDXEditor(
     { markdown, onChange }: { markdown: string; onChange: (v: string) => void },
     ref: React.Ref<unknown>
@@ -46,6 +47,7 @@ vi.mock("@mdxeditor/editor", () => {
   const noop = () => ({});
   const Nothing = () => null;
   return {
+    ...actual,
     MDXEditor,
     directivesPlugin: noop,
     linkDialogPlugin: noop,

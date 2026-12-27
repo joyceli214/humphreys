@@ -26,6 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Table, Td, Th } from "@/components/ui/table";
 import { AIMarkdownEditor } from "@/components/ai-markdown-editor";
+import { normalizeMarkdownImageMetadata } from "@/lib/markdown-image-metadata";
 import { SingleSearchableDropdown } from "@/components/work-order-dropdowns/single-searchable-dropdown";
 import { MultiSearchableDropdown } from "@/components/work-order-dropdowns/multi-searchable-dropdown";
 import { cn } from "@/lib/utils";
@@ -236,7 +237,6 @@ function emailValid(value: string) {
 }
 
 const markdownImagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<img[^>]*\s+src=["']([^"']+)["'][^>]*>/g;
-const markdownImageWithMetadataPattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
 
 function extractMarkdownImageURLs(markdown: string) {
   const urls: string[] = [];
@@ -287,16 +287,6 @@ function cleanupAllTempMarkdownImages(markdown: string) {
   for (const url of tempMarkdownImageSet(markdown)) {
     void apiClient.deleteMarkdownImage(url).catch(() => {});
   }
-}
-
-function normalizeMarkdownImageMetadata(markdown: string) {
-  return markdown.replace(markdownImageWithMetadataPattern, (_, altText: string, imageURL: string, title: string | undefined) => {
-    const normalizedAlt = altText.trim() || "Image";
-    const normalizedTitle = (title ?? "").trim() || "Image";
-    const escapedAlt = normalizedAlt.replace(/]/g, "\\]");
-    const escapedTitle = normalizedTitle.replace(/"/g, '\\"');
-    return `![${escapedAlt}](${imageURL} "${escapedTitle}")`;
-  });
 }
 
 type SectionKey = "equipment" | "work_notes" | "line_items" | "totals" | "customer";

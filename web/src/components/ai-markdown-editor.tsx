@@ -10,6 +10,8 @@ import { rehypeSanitizeAllowlist } from "@/lib/rehype-sanitize-allowlist";
 import { Check, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AIMarkdownEditorToolbar, type AIMode } from "@/components/ai-markdown-editor-toolbar";
+import { EditorPhotoProvider } from "@/components/editor-photo-controls";
+import { markdownImageUploadHandler } from "@/components/work-notes-editor-config";
 import { appendDraft, dropBlankPromptLines, type WorkOrderDraft, type WorkOrderEditorSection } from "@/lib/work-order-drafts";
 import { cn } from "@/lib/utils";
 
@@ -150,14 +152,16 @@ export function AIMarkdownEditor({ markdown, onChange, onGenerate, onDirectGener
 
   return (
     <div className={cn("min-w-0 space-y-2", className)}>
-      <div ref={editorContainerRef} className="ai-markdown-editor min-w-0 rounded-md border border-input bg-white p-2">
-        {(canGenerate || section) && toolbarElement && createPortal(
-          <AIMarkdownEditorToolbar containerRef={editorContainerRef} markdown={markdown} section={section} isNewJob={isNewJob}
-            canProofread={Boolean(onGenerate)} canUseHistory={Boolean(onDirectGenerate)} loading={loading} onAI={openAI} onDraft={insertDraft} />,
-          toolbarElement
-        )}
-        <MDXEditor ref={editorRef} markdown={markdown} contentEditableClassName={contentEditableClassName} onChange={handleChange} plugins={plugins} />
-      </div>
+      <EditorPhotoProvider upload={markdownImageUploadHandler}>
+        <div ref={editorContainerRef} className="ai-markdown-editor min-w-0 rounded-md border border-input bg-white p-2">
+          {(canGenerate || section) && toolbarElement && createPortal(
+            <AIMarkdownEditorToolbar containerRef={editorContainerRef} markdown={markdown} section={section} isNewJob={isNewJob}
+              canProofread={Boolean(onGenerate)} canUseHistory={Boolean(onDirectGenerate)} loading={loading} onAI={openAI} onDraft={insertDraft} />,
+            toolbarElement
+          )}
+          <MDXEditor ref={editorRef} markdown={markdown} contentEditableClassName={contentEditableClassName} onChange={handleChange} plugins={plugins} />
+        </div>
+      </EditorPhotoProvider>
 
       {draftUndo && <div role="status" className="flex w-fit items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-sm text-emerald-800">
         Draft inserted · <Button type="button" variant="ghost" className="h-11 px-2 lg:h-8" onClick={() => { setMarkdown(draftUndo.markdown); setDraftUndo(null); }}>Undo</Button>

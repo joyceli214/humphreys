@@ -7,7 +7,8 @@ import { AIMarkdownEditor, GRAMMAR_PROMPT } from "./ai-markdown-editor";
 
 const setMarkdown = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/client", () => ({ apiClient: { listWorkOrderDrafts: vi.fn() } }));
-vi.mock("@mdxeditor/editor", () => ({
+vi.mock("@mdxeditor/editor", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@mdxeditor/editor")>(),
   MDXEditor: forwardRef(function Editor({ markdown, onChange }: { markdown: string; onChange: (value: string) => void }, ref: React.Ref<unknown>) {
     const textarea = useRef<HTMLTextAreaElement>(null);
     useImperativeHandle(ref, () => ({ setMarkdown: (value: string) => { setMarkdown(value); if (textarea.current) textarea.current.value = value; } }));

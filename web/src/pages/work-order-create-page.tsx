@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Table, Td, Th } from "@/components/ui/table";
 import { AIMarkdownEditor } from "@/components/ai-markdown-editor";
+import { EditorPhotoButtons, editorPhotosPlugin } from "@/components/editor-photo-controls";
 import { CustomerSearchableDropdown } from "@/components/work-order-dropdowns/customer-searchable-dropdown";
 import { SingleSearchableDropdown } from "@/components/work-order-dropdowns/single-searchable-dropdown";
 import { MultiSearchableDropdown } from "@/components/work-order-dropdowns/multi-searchable-dropdown";
@@ -23,7 +24,6 @@ import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
   CreateLink,
-  InsertImage,
   InsertThematicBreak,
   ListsToggle,
   UndoRedo,
@@ -127,11 +127,6 @@ function parseCustomerLabel(label: string): { name: string; email: string; phone
 }
 
 
-async function markdownImageUploadHandler(file: File) {
-  const { url } = await apiClient.uploadMarkdownImage(file);
-  return url;
-}
-
 const workNotesEditorPlugins = [
   headingsPlugin(),
   listsPlugin(),
@@ -139,7 +134,8 @@ const workNotesEditorPlugins = [
   thematicBreakPlugin(),
   linkPlugin(),
   linkDialogPlugin(),
-  imagePlugin({ ...workNotesImagePluginOptions(), imageUploadHandler: markdownImageUploadHandler }),
+  imagePlugin(workNotesImagePluginOptions()),
+  editorPhotosPlugin(),
   markdownShortcutPlugin(),
   toolbarPlugin({
     toolbarContents: () => (
@@ -148,7 +144,7 @@ const workNotesEditorPlugins = [
         <BoldItalicUnderlineToggles />
         <ListsToggle />
         <CreateLink />
-        <InsertImage />
+        <EditorPhotoButtons />
         <InsertThematicBreak />
         <BlockTypeSelect />
       </>

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
 import { WorkNotesImageToolbar } from "@/components/work-notes-image-toolbar";
+import { EditorPhotoButtons, editorPhotosPlugin } from "@/components/editor-photo-controls";
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
   CreateLink,
-  InsertImage,
   InsertThematicBreak,
   ListsToggle,
   UndoRedo,
@@ -165,6 +165,7 @@ export const workNotesEditorPlugins = [
   linkPlugin(),
   linkDialogPlugin(),
   imagePlugin(workNotesImagePluginOptions()),
+  editorPhotosPlugin(),
   // Register code-block + table descriptors so AI/pasted markdown containing
   // ``` fences or GFM tables can't crash the editor on import. A lightweight
   // textarea code editor is used instead of CodeMirror to keep the bundle small.
@@ -178,9 +179,7 @@ export const workNotesEditorPlugins = [
         <BoldItalicUnderlineToggles />
         <ListsToggle />
         <CreateLink />
-        <LabeledToolbarButton label="Insert image">
-          <InsertImage />
-        </LabeledToolbarButton>
+        <EditorPhotoButtons />
         <LabeledToolbarButton label="Insert divider">
           <InsertThematicBreak />
         </LabeledToolbarButton>
