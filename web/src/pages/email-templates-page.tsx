@@ -22,6 +22,7 @@ import {
 } from "@/lib/email-templates";
 import { useAlerts } from "@/lib/alerts/alert-context";
 import { useAuth } from "@/lib/auth/auth-context";
+import { EMAIL_DRAFT_FEATURES_ENABLED } from "@/lib/ai-tools/email-draft-features";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -85,12 +86,25 @@ const emailBodyEditorContentClassName =
   "[&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 " +
   "[&_li]:my-1";
 
-/** `?key=<template_key>` or `?kind=customer|supplier|shop` preselects a template. */
+/**
+ * Supplier and Shop templates are only used by the email assistant, so they are
+ * shown only while EMAIL_DRAFT_FEATURES_ENABLED is on. Read at call time.
+ */
+function isTemplateKindVisible(kind: EmailTemplateKind) {
+  return EMAIL_DRAFT_FEATURES_ENABLED || kind === "customer";
+}
+
+/**
+ * `?key=<template_key>` or `?kind=customer|supplier|shop` preselects a template.
+ * Links to a hidden (Supplier / Shop) template fall back to the Customer default.
+ */
 export function initialTemplateKey(params: URLSearchParams): EmailTemplateKey {
   const key = params.get("key");
-  if (isEmailTemplateKey(key)) return key;
+  if (isEmailTemplateKey(key) && isTemplateKindVisible(emailTemplateKind(DEFAULT_EMAIL_TEMPLATES[key]))) return key;
   const kind = params.get("kind");
-  if (EMAIL_TEMPLATE_GROUPS.some((g) => g.kind === kind)) return firstTemplateKey(kind as EmailTemplateKind);
+  if (EMAIL_TEMPLATE_GROUPS.some((g) => g.kind === kind) && isTemplateKindVisible(kind as EmailTemplateKind)) {
+    return firstTemplateKey(kind as EmailTemplateKind);
+  }
   return "job_started";
 }
 
@@ -154,7 +168,7 @@ export default function EmailTemplatesPage() {
   // Groups in the fixed order; only templates the API returned (so Save never hits an unknown key).
   const groups = useMemo(
     () =>
-      EMAIL_TEMPLATE_GROUPS.map((group) => ({
+      EMAIL_TEMPLATE_GROUPS.filter((group) => isTemplateKindVisible(group.kind)).map((group) => ({
         ...group,
         items: templates
           .filter((t) => emailTemplateKind(t) === group.kind)
@@ -242,7 +256,11 @@ export default function EmailTemplatesPage() {
       <div>
         {/* The phone topbar already shows the title. */}
         <h1 className="text-2xl font-semibold max-[500px]:hidden">Email Templates</h1>
-        <p className="text-sm text-muted-foreground">Customize Customer, Supplier, and Shop emails. Fields you insert fill in from the job.</p>
+        <p className="text-sm text-muted-foreground">
+          {EMAIL_DRAFT_FEATURES_ENABLED
+            ? "Customize Customer, Supplier, and Shop emails. Fields you insert fill in from the job."
+            : "Customize Customer emails. Fields you insert fill in from the job."}
+        </p>
       </div>
 
       {loading && <p className="text-sm text-muted-foreground">Loading email templates...</p>}

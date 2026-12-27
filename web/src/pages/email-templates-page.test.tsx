@@ -28,6 +28,14 @@ vi.mock("@/lib/auth/auth-context", () => ({
 }));
 vi.mock("@/lib/alerts/alert-context", () => ({ useAlerts: () => alerts }));
 
+// The email-draft flag, mutable per test so both states are covered whatever the shipped value is.
+const draftFlag = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/lib/ai-tools/email-draft-features", () => ({
+  get EMAIL_DRAFT_FEATURES_ENABLED() {
+    return draftFlag.enabled;
+  }
+}));
+
 // MDXEditor does not run in jsdom: a textarea stand-in with the same props.
 vi.mock("@mdxeditor/editor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@mdxeditor/editor")>();
@@ -66,6 +74,7 @@ vi.mock("@mdxeditor/editor/style.css", () => ({}));
 import EmailTemplatesPage from "@/pages/email-templates-page";
 import { DEFAULT_EMAIL_TEMPLATES } from "@/lib/email-templates";
 import { FALLBACK_WORK_ORDER_DRAFTS, fetchWorkOrderDrafts, invalidateWorkOrderDrafts } from "@/lib/work-order-drafts";
+import { initialTemplateKey } from "@/pages/email-templates-page";
 
 function apiItems() {
   return Object.values(DEFAULT_EMAIL_TEMPLATES).map((t) => ({ ...t, updated_at: "2026-11-11T00:00:00Z" }));
@@ -73,6 +82,7 @@ function apiItems() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  draftFlag.enabled = false;
   listEmailTemplates.mockResolvedValue({ items: apiItems() });
   updateEmailTemplate.mockImplementation((key: string, payload: { subject_template: string; body_template: string }) =>
     Promise.resolve({ ...DEFAULT_EMAIL_TEMPLATES[key as keyof typeof DEFAULT_EMAIL_TEMPLATES], ...payload, updated_at: "" })
@@ -94,7 +104,58 @@ function renderPage(path = "/email-templates") {
   );
 }
 
-describe("EmailTemplatesPage groups", () => {
+describe("EmailTemplatesPage while the email-draft features are off", () => {
+  it("lists only the Customer group, with no Supplier or Shop headings or items, and the Customer-only description", async () => {
+    renderPage();
+    const list = await screen.findByRole("navigation", { name: "Templates" });
+    const groups = within(list).getAllByRole("group");
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Customer"]);
+    expect(within(groups[0]).getAllByRole("button").map((b) => b.textContent)).toEqual(["Job Started Email", "Job Completed Email"]);
+    for (const text of ["Supplier", "Shop", "Parts inquiry", "Order follow-up", "Ask for approval", "Ask for an update"]) {
+      expect(within(list).queryByText(text)).toBeNull();
+    }
+    expect(screen.getByText("Customize Customer emails. Fields you insert fill in from the job.")).toBeInTheDocument();
+    expect(screen.queryByText("Customize Customer, Supplier, and Shop emails. Fields you insert fill in from the job.")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Job Started Email" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Work Order Drafts" })).toBeInTheDocument();
+  });
+
+  it("falls back to the Customer default for ?key= and ?kind= links to hidden templates", async () => {
+    for (const path of [
+      "/email-templates?key=shop_update",
+      "/email-templates?key=supplier_parts_inquiry",
+      "/email-templates?kind=supplier",
+      "/email-templates?kind=shop"
+    ]) {
+      renderPage(path);
+      expect(await screen.findByRole("heading", { level: 2, name: "Job Started Email" })).toBeInTheDocument();
+      expect(screen.queryByRole("note", { name: "Job cards slot" })).toBeNull();
+      cleanup();
+    }
+    // Customer deep links still work.
+    renderPage("/email-templates?key=job_completed");
+    expect(await screen.findByRole("heading", { level: 2, name: "Job Completed Email" })).toBeInTheDocument();
+  });
+
+  it("initialTemplateKey only returns Customer keys", () => {
+    expect(initialTemplateKey(new URLSearchParams("key=shop_approval"))).toBe("job_started");
+    expect(initialTemplateKey(new URLSearchParams("kind=shop"))).toBe("job_started");
+    expect(initialTemplateKey(new URLSearchParams("kind=supplier"))).toBe("job_started");
+    expect(initialTemplateKey(new URLSearchParams("kind=customer"))).toBe("job_started");
+    expect(initialTemplateKey(new URLSearchParams("key=job_completed"))).toBe("job_completed");
+  });
+});
+
+describe("EmailTemplatesPage groups while the email-draft features are on", () => {
+  beforeEach(() => {
+    draftFlag.enabled = true;
+  });
+
+  it("initialTemplateKey keeps Supplier and Shop deep links", () => {
+    expect(initialTemplateKey(new URLSearchParams("key=shop_approval"))).toBe("shop_approval");
+    expect(initialTemplateKey(new URLSearchParams("kind=supplier"))).toBe("supplier_parts_inquiry");
+  });
+
   it("lists Customer, Supplier and Shop groups with no Custom row or Add a draft", async () => {
     renderPage();
     const list = await screen.findByRole("navigation", { name: "Templates" });
@@ -162,6 +223,16 @@ describe("EmailTemplatesPage groups", () => {
 });
 
 describe("Work Order Drafts management", () => {
+  it("is shown whether the email-draft features are on or off", async () => {
+    for (const enabled of [false, true]) {
+      draftFlag.enabled = enabled;
+      renderPage();
+      expect(screen.getByRole("region", { name: "Work Order Drafts" })).toBeInTheDocument();
+      expect(await screen.findByRole("region", { name: "Repair Log" })).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
   it("renders all four groups below the existing email templates", async () => {
     renderPage();
     const drafts = screen.getByRole("region", { name: "Work Order Drafts" });
