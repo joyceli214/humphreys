@@ -43,7 +43,7 @@ function stripInlineMarkdown(value: string) {
     .replace(/\*([^*]+)\*/g, "$1")
     .replace(/_([^_]+)_/g, "$1")
     .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, "$1");
+    .replace(/\\([\\`*_{}\[\]()#+\-.!&>])/g, "$1");
 }
 
 export function markdownToPlainText(value: string | null | undefined) {
@@ -66,7 +66,8 @@ export function markdownToPlainText(value: string | null | undefined) {
       continue;
     }
 
-    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+    // Thematic breaks, empty answer bullets ("- ") and bare heading markers print as blank lines.
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line) || /^\s{0,3}(?:[-*+]|#{1,6})\s*$/.test(line)) {
       output.push("");
       continue;
     }

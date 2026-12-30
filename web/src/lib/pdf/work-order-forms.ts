@@ -170,7 +170,7 @@ function drawPaginatedLabeledBox(doc: jsPDF, options: PaginatedBoxOptions) {
     doc.text(firstChunk ? options.title : `${options.title} (cont.)`, 16, y + 6);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text(chunk, 16, y + 12);
+    doc.text(chunk, 16, y + 12, { lineHeightFactor: doc.getLineHeightFactor() });
 
     if (remaining.length === 0) {
       return y + boxHeight + gapAfter;
@@ -336,7 +336,7 @@ function drawCommon(doc: jsPDF, item: WorkOrderDetail, yStart: number, options?:
   return y + 66;
 }
 
-export function generateDropOffFormPdf(item: WorkOrderDetail) {
+export function buildDropOffFormPdf(item: WorkOrderDetail) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   drawHeader(doc, "Customer Drop Off Form");
 
@@ -346,8 +346,9 @@ export function generateDropOffFormPdf(item: WorkOrderDetail) {
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  const problemLines = linesForWidth(doc, item.problem_description, 176);
-  const workDoneLines = linesForWidth(doc, item.work_done, 176);
+  const problemLines = compactNoteLines(linesForWidth(doc, item.problem_description, 176));
+  const workDoneLines = compactNoteLines(linesForWidth(doc, item.work_done, 176));
+  doc.setLineHeightFactor(1.08);
   const addDropoffPage = () => {
     doc.addPage();
     drawHeader(doc, "Customer Drop Off Form");
@@ -379,7 +380,11 @@ export function generateDropOffFormPdf(item: WorkOrderDetail) {
   }
   doc.text(`Generated: ${new Date().toLocaleString("en-CA")}`, 14, 290);
 
-  doc.save(`drop-off-form-${item.reference_id}.pdf`);
+  return doc;
+}
+
+export function generateDropOffFormPdf(item: WorkOrderDetail) {
+  buildDropOffFormPdf(item).save(`drop-off-form-${item.reference_id}.pdf`);
 }
 
 export function generatePickupFormPdf(item: WorkOrderDetail) {
