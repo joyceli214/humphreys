@@ -56,7 +56,7 @@ function DraftBodyEditor({ markdown, onChange, labelId, errorId }: DraftBodyEdit
     }
   });
   return (
-    <div ref={containerRef} className={`min-w-0 rounded-md border bg-white p-2 focus-within:ring-2 focus-within:ring-primary ${errorId ? "border-destructive" : "border-input"}`}>
+    <div ref={containerRef} className={`work-order-draft-editor min-w-0 rounded-md border bg-white p-2 focus-within:ring-2 focus-within:ring-primary ${errorId ? "border-destructive" : "border-input"}`}>
       <MDXEditor markdown={markdown} plugins={workOrderDraftEditorPlugins} toMarkdownOptions={workOrderDraftMarkdownOptions}
         contentEditableClassName={workNotesEditorContentClassName}
         onChange={(value, initialMarkdownNormalize) => { if (!initialMarkdownNormalize) onChange(tidyEditorMarkdown(value)); }} />

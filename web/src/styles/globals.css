@@ -77,6 +77,17 @@ body {
   max-width: 100%;
 }
 
+/* Work Order Drafts body editor: wrap the toolbar like the job editor, without its touch-target sizing. */
+.work-order-draft-editor .mdxeditor-toolbar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.work-order-draft-editor .mdxeditor-toolbar > div {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 @media (min-width: 1024px) {
   .ai-markdown-editor .mdxeditor-toolbar button {
     height: 32px;
