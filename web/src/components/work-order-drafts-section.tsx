@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { MDXEditor } from "@mdxeditor/editor";
+import "@mdxeditor/editor/style.css";
 import { apiClient } from "@/lib/api/client";
+import { MarkdownContent } from "@/components/markdown-card";
+import { workNotesEditorContentClassName, workOrderDraftEditorPlugins, workOrderDraftMarkdownOptions } from "@/components/work-notes-editor-config";
 import {
   WORK_ORDER_DRAFT_LABELS,
   WORK_ORDER_DRAFT_SECTIONS,
   invalidateWorkOrderDrafts,
+  tidyEditorMarkdown,
   type WorkOrderDraft,
   type WorkOrderDraftInput,
   type WorkOrderDraftSection
@@ -20,6 +25,44 @@ const controlClass = "h-11 lg:h-9";
 const tabId = (section: WorkOrderDraftSection) => `work-order-drafts-tab-${section}`;
 const panelId = (section: WorkOrderDraftSection) => `work-order-drafts-panel-${section}`;
 const emptyForm: WorkOrderDraftInput = { section: "repair_log", title: "", hint: "", body: "" };
+
+type DraftBodyEditorProps = {
+  markdown: string;
+  onChange: (value: string) => void;
+  labelId: string;
+  errorId?: string;
+};
+
+/**
+ * The job formatting editor for a draft Body. The stored body is only replaced
+ * on a real edit, so opening and saving a draft never rewrites its markdown.
+ */
+function DraftBodyEditor({ markdown, onChange, labelId, errorId }: DraftBodyEditorProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    // MDXEditor has no props for the content-editable's ARIA wiring.
+    const editable = containerRef.current?.querySelector<HTMLElement>("[contenteditable]");
+    if (!editable) return;
+    editable.setAttribute("role", "textbox");
+    editable.setAttribute("aria-multiline", "true");
+    editable.setAttribute("aria-required", "true");
+    editable.setAttribute("aria-labelledby", labelId);
+    if (errorId) {
+      editable.setAttribute("aria-invalid", "true");
+      editable.setAttribute("aria-describedby", errorId);
+    } else {
+      editable.setAttribute("aria-invalid", "false");
+      editable.removeAttribute("aria-describedby");
+    }
+  });
+  return (
+    <div ref={containerRef} className={`min-w-0 rounded-md border bg-white p-2 focus-within:ring-2 focus-within:ring-primary ${errorId ? "border-destructive" : "border-input"}`}>
+      <MDXEditor markdown={markdown} plugins={workOrderDraftEditorPlugins} toMarkdownOptions={workOrderDraftMarkdownOptions}
+        contentEditableClassName={workNotesEditorContentClassName}
+        onChange={(value, initialMarkdownNormalize) => { if (!initialMarkdownNormalize) onChange(tidyEditorMarkdown(value)); }} />
+    </div>
+  );
+}
 
 export function WorkOrderDraftsSection() {
   const [items, setItems] = useState<WorkOrderDraft[]>([]);
@@ -144,7 +187,7 @@ export function WorkOrderDraftsSection() {
               <Button type="button" variant="outline" className={controlClass} onClick={() => { setDeleting(draft); setDeleteError(""); }}>Delete</Button>
             </div>
           </div>
-          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 text-sm">{draft.body}</p>
+          <div className="max-h-60 overflow-y-auto break-words rounded-md bg-muted/40 p-3 text-sm"><MarkdownContent value={draft.body} /></div>
         </article>)}
       </section>
       <Dialog open={formOpen} onOpenChange={(open) => { if (!saving) setFormOpen(open); }}>
@@ -172,10 +215,10 @@ export function WorkOrderDraftsSection() {
               {errors.hint && <p id="draft-hint-error" className="mt-1 text-sm text-destructive">{errors.hint}</p>}
             </div>
             <div>
-              <label htmlFor="draft-body" className="mb-1 block text-sm">Body</label>
-              <textarea id="draft-body" required rows={10} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })}
-                aria-invalid={Boolean(errors.body)} aria-describedby={errors.body ? "draft-body-error" : undefined}
-                className="min-h-44 w-full resize-y rounded-md border border-input px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary lg:text-sm" />
+              <label id="draft-body-label" className="mb-1 block text-sm"
+                onClick={(event) => event.currentTarget.parentElement?.querySelector<HTMLElement>("[contenteditable]")?.focus()}>Body</label>
+              <DraftBodyEditor key={editing?.id ?? "new"} markdown={form.body} labelId="draft-body-label"
+                errorId={errors.body ? "draft-body-error" : undefined} onChange={(body) => setForm((previous) => ({ ...previous, body }))} />
               {errors.body && <p id="draft-body-error" className="mt-1 text-sm text-destructive">{errors.body}</p>}
             </div>
             {errors.request && <p role="alert" className="text-sm text-destructive">{errors.request}</p>}

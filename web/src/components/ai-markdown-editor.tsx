@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { AIMarkdownEditorToolbar, type AIMode } from "@/components/ai-markdown-editor-toolbar";
 import { EditorPhotoProvider } from "@/components/editor-photo-controls";
 import { markdownImageUploadHandler } from "@/components/work-notes-editor-config";
-import { appendDraft, dropBlankPromptLines, type WorkOrderDraft, type WorkOrderEditorSection } from "@/lib/work-order-drafts";
+import { appendDraft, dropBlankPromptLines, fetchWorkOrderDrafts, type WorkOrderDraft, type WorkOrderEditorSection } from "@/lib/work-order-drafts";
 import { cn } from "@/lib/utils";
 
 type AIMarkdownEditorProps = {
@@ -28,7 +28,7 @@ type AIMarkdownEditorProps = {
   className?: string;
 };
 
-export const GRAMMAR_PROMPT = "Proofread and improve grammar/clarity of the current markdown. Fix grammar, spelling and formatting only. Keep all facts and meaning; do not add work or information. Remove blank unanswered prompt lines (numbered lines that end with a colon and have no answer). Return the full corrected markdown only.";
+export const GRAMMAR_PROMPT = "Proofread and improve grammar/clarity of the current markdown. Fix grammar, spelling and formatting only. Keep all facts and meaning; do not add work or information. Keep the existing markdown formatting, including headings, bold and lists. Remove blank unanswered prompt lines (numbered lines that end with a colon and have no answer). Remove unanswered heading or bold questions (followed by nothing, an empty bullet, or only the word Answer); keep answered ones with their heading or bold formatting and their answer on the next line. Return the full corrected markdown only.";
 
 function prependMarkdown(generated: string, existing: string) {
   const top = generated.trim();
@@ -108,7 +108,9 @@ export function AIMarkdownEditor({ markdown, onChange, onGenerate, onDirectGener
         ? `Refine the previous output using this instruction:\n${trimmedPrompt}\n\nPrevious output:\n${previousOutput.trim()}`
         : trimmedPrompt;
       const result = nextMode === "direct" ? await onDirectGenerate!() : await onGenerate!(nextPrompt);
-      if (request === requestRef.current) setPreview((nextMode === "grammar" ? dropBlankPromptLines(result) : result).trim());
+      // Grammar check also drops unanswered New Job checklist questions (matched against the stored checklist).
+      const checklist = nextMode === "grammar" ? (await fetchWorkOrderDrafts()).find((draft) => draft.section === "new_job_default")?.body ?? "" : "";
+      if (request === requestRef.current) setPreview((nextMode === "grammar" ? dropBlankPromptLines(result, checklist) : result).trim());
     } catch (err) {
       if (request === requestRef.current) setError(err instanceof Error ? err.message : "Failed to generate text");
     } finally {

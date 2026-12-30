@@ -123,6 +123,27 @@ describe("AI editor actions", () => {
     expect(screen.getByLabelText("Editor")).toHaveValue("Corrected text");
   });
 
+  it("drops unanswered live New Job questions (### heading + empty bullet) after grammar check", async () => {
+    const live = ["Main problem", "Which Side / mode / input (L/R/Both, input)", "History brought", "Remarks"].map((q) => `### ${q}\n- `).join("\n\n");
+    vi.mocked(apiClient.listWorkOrderDrafts).mockResolvedValue({ items: [{ ...FALLBACK_WORK_ORDER_DRAFTS[18], body: live }] });
+    // The AI answered two, left one empty bullet, and dropped the bullet under "History brought".
+    const generate = vi.fn().mockResolvedValue("### Main problem\n\n* Hum on the left\n\n### Which Side / mode / input (L/R/Both, input)\n\n*\n\n### History brought\n\n### Remarks\n\nCustomer waiting\n\n## Notes\n\n- Fragile");
+    render(<Editor initial="Existing text" onGenerate={generate} />);
+    await chooseAI("Grammar check");
+    fireEvent.click(await screen.findByRole("button", { name: "Replace", exact: true }));
+    expect(screen.getByLabelText("Editor")).toHaveValue("### Main problem\n\n* Hum on the left\n\n### Remarks\n\nCustomer waiting\n\n## Notes\n\n- Fragile");
+  });
+
+  it("keeps answered heading questions and drops unanswered ones after grammar check", async () => {
+    expect(GRAMMAR_PROMPT).toMatch(/heading/i);
+    expect(GRAMMAR_PROMPT).toMatch(/bold/i);
+    const generate = vi.fn().mockResolvedValue("### 1. Main problem\n\n- Hum on the left\n\n### 2. Side\n\n- \n\n### 3. When\n\n- Answer");
+    render(<Editor initial="Existing text" onGenerate={generate} />);
+    await chooseAI("Grammar check");
+    fireEvent.click(await screen.findByRole("button", { name: "Replace", exact: true }));
+    expect(screen.getByLabelText("Editor")).toHaveValue("### 1. Main problem\n\n- Hum on the left");
+  });
+
   it("shows the empty message and never calls AI for an empty box", async () => {
     const generate = vi.fn();
     render(<Editor onGenerate={generate} />);

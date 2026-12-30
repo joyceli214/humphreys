@@ -25,6 +25,19 @@ function hasClass(className: unknown, name: string) {
 }
 
 /**
+ * Heading styles shared by read views. Heading 4-6 keep the body size but stay
+ * bold, so picking them in the editor still shows (Tailwind preflight resets headings).
+ */
+export const markdownHeadingComponents: Components = {
+  h1: ({ children }) => <h1 className="mb-2 text-2xl font-semibold">{children}</h1>,
+  h2: ({ children }) => <h2 className="mb-2 text-xl font-semibold">{children}</h2>,
+  h3: ({ children }) => <h3 className="mb-2 text-lg font-semibold">{children}</h3>,
+  h4: ({ children }) => <h4 className="mb-2 font-semibold">{children}</h4>,
+  h5: ({ children }) => <h5 className="mb-2 font-semibold">{children}</h5>,
+  h6: ({ children }) => <h6 className="mb-2 font-semibold text-muted-foreground">{children}</h6>
+};
+
+/**
  * The shared `react-markdown` component overrides used to render saved
  * repair-log / work-order markdown in the card. Kept in one place so the
  * sanitizer wiring and styling stay identical between the bordered block and
@@ -38,9 +51,7 @@ export function createMarkdownComponents(onImageClick?: ImageClickHandler, getGa
         {children}
       </a>
     ),
-    h1: ({ children }) => <h1 className="mb-2 text-2xl font-semibold">{children}</h1>,
-    h2: ({ children }) => <h2 className="mb-2 text-xl font-semibold">{children}</h2>,
-    h3: ({ children }) => <h3 className="mb-2 text-lg font-semibold">{children}</h3>,
+    ...markdownHeadingComponents,
     ul: ({ children, className }) => (
       <ul className={cn("mb-2 list-disc pl-6", hasClass(className, "contains-task-list") && "list-none pl-0")}>{children}</ul>
     ),

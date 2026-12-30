@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { MDXEditor } from "@mdxeditor/editor";
-import { MARKDOWN_IMAGE_MAX_BYTES, normalizeImageFileForUpload, workNotesEditorPlugins } from "./work-notes-editor-config";
+import { MARKDOWN_IMAGE_MAX_BYTES, normalizeImageFileForUpload, workNotesEditorContentClassName, workNotesEditorPlugins } from "./work-notes-editor-config";
 
 // jsdom lacks the layout/range APIs CodeMirror and Radix tooltips poke at.
 // Stub the ones that would otherwise throw while mounting.
@@ -63,5 +63,23 @@ describe("normalizeImageFileForUpload", () => {
   it("passes through a normal JPEG untouched", async () => {
     const jpg = new File([new Uint8Array(8)], "photo.jpg", { type: "image/jpeg" });
     await expect(normalizeImageFileForUpload(jpg)).resolves.toBe(jpg);
+  });
+});
+
+describe("workNotesEditorContentClassName", () => {
+  it("makes every heading level visibly bold in the editor (Tailwind preflight resets headings)", () => {
+    const classes = ["[&_h1]:font-semibold", "[&_h2]:font-semibold", "[&_h3]:font-semibold", "[&_h4]:font-semibold", "[&_h5]:font-semibold", "[&_h6]:font-semibold"];
+    for (const name of classes) expect(workNotesEditorContentClassName).toContain(name);
+  });
+});
+
+describe("intake heading format in the job editor", () => {
+  it("keeps an empty answer bullet under each heading question as a clickable list item", () => {
+    const saved = "### 1. Main problem\n\n-\n\n### 2. Side / mode (L/R/Both, input)\n\n- \n\n#### 3. History\n\n- Answer";
+    const { container } = render(<MDXEditor markdown={saved} plugins={workNotesEditorPlugins} contentEditableClassName={workNotesEditorContentClassName} onChange={() => {}} />);
+    const editable = container.querySelector("[contenteditable]")!;
+    // Lexical may add an empty trailing paragraph after a final list.
+    expect([...editable.children].filter((el) => el.textContent || el.tagName !== "P").map((el) => el.tagName)).toEqual(["H3", "UL", "H3", "UL", "H4", "UL"]);
+    expect(editable.querySelectorAll("li")).toHaveLength(3);
   });
 });

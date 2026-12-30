@@ -207,12 +207,84 @@ export function appendDraft(existing: string, draftBody: string) {
   return existing.trim() ? existing.replace(/\s+$/, "") + "\n\n" + draftBody : draftBody;
 }
 
+const HEADING_LINE = /^\s{0,3}#{1,6}(?:\s|$)/;
+const BOLD_LINE = /^\s*(\*\*|__)(?=\S).*\S\1\s*:?\s*$/;
+const NUMBERED_PROMPT = /^\s*\d+\.\s+.*:\s*$/;
+const LIST_MARKER = /^\s*[-*+](?:\s+|$)/;
+// Answer spots left blank in a checklist: an empty bullet, or the "Answer" placeholder.
+const BLANK_ANSWER = /^\s*(?:[-*+](?:\s+|$))?\s*(?:\[?answer\]?)?\s*$/i;
+
+/** Compares checklist lines the same way before and after MDXEditor rewrites them. */
+function comparableLine(line: string) {
+  return line
+    .replace(/\\([\\`*_{}[\]()#+\-.!&>])/g, "$1")
+    .replace(LIST_MARKER, "- ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isQuestionLike(line: string) {
+  const text = line.replace(/^\s*#{1,6}\s*/, "").replace(/\*\*|__/g, "").trim();
+  return /^\d+[.)]\s/.test(text) || /[?:]$/.test(text);
+}
+
+function checklistQuestions(checklistBody: string) {
+  return checklistBody.split(/\r?\n/).map(comparableLine).filter((line) => HEADING_LINE.test(line) || BOLD_LINE.test(line));
+}
+
 export function hasIntakeChecklist(text: string, checklistBody: string) {
-  const labels = checklistBody.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const lines = new Set(text.split(/\r?\n/).map((line) => line.trim()));
+  const all = checklistBody.split(/\r?\n/).map(comparableLine).filter(Boolean);
+  // With heading/bold questions, the answer lines below them change as they are filled in: match only the questions.
+  const questions = checklistQuestions(checklistBody);
+  const labels = questions.length ? questions : all;
+  const lines = new Set(text.split(/\r?\n/).map(comparableLine));
   return labels.length > 0 && labels.every((line) => lines.has(line));
 }
 
-export function dropBlankPromptLines(text: string) {
-  return text.split(/\r?\n/).filter((line) => !/^\s*\d+\.\s+.*:\s*$/.test(line)).join("\n").replace(/\n{3,}/g, "\n\n");
+/**
+ * Removes unanswered intake prompts: numbered lines ending with a colon, and
+ * heading/bold questions whose answer spot is blank (nothing, empty bullets or
+ * the "Answer" placeholder). A blank heading only counts as a question when its
+ * answer spot is a bullet directly under it, it reads like a question (numbered,
+ * ends with ? or :), or it is one of the New Job checklist questions. Section
+ * headings with content, or with no content and no bullet, are kept.
+ */
+export function dropBlankPromptLines(text: string, checklistBody = "") {
+  const known = new Set(checklistQuestions(checklistBody));
+  const lines = text.split(/\r?\n/);
+  const keep = lines.map((line) => !NUMBERED_PROMPT.test(line));
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!HEADING_LINE.test(lines[i]) && !BOLD_LINE.test(lines[i])) continue;
+    let end = i + 1;
+    while (end < lines.length && !HEADING_LINE.test(lines[end]) && !BOLD_LINE.test(lines[end])) end += 1;
+    const block = lines.slice(i + 1, end);
+    if (!block.every((line) => BLANK_ANSWER.test(line))) continue;
+    const bulletSpot = block.some((line) => LIST_MARKER.test(line));
+    if (bulletSpot || isQuestionLike(lines[i]) || known.has(comparableLine(lines[i]))) {
+      for (let j = i; j < end; j += 1) keep[j] = false;
+    }
+  }
+  const kept = lines.filter((_, index) => keep[index]);
+  if (!keep[keep.length - 1]) while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * Undoes MDXEditor's defensive escaping where it is not needed, so saved drafts
+ * keep readable [placeholders], & and part_numbers. Escapes that change meaning
+ * (task boxes, links, entities, emphasis, code) are kept.
+ */
+export function tidyEditorMarkdown(markdown: string) {
+  let inFence = false;
+  return markdown.split("\n").map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (inFence || /^\s*(```|~~~)/.test(line)) return line;
+    if (/^\s*(?:[-*+]|\d+[.)])\s+\\\[[ xX]\\?\]/.test(line)) return line;
+    return line
+      .replace(/\\\[/g, "[")
+      .replace(/\\\](?!\()/g, "]")
+      .replace(/\[([^\[\]]*)\\\]\(/g, "\\[$1\\](")
+      .replace(/\\&(?![a-z0-9#]+;)/gi, "&")
+      .replace(/([\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "$1_");
+  }).join("\n");
 }

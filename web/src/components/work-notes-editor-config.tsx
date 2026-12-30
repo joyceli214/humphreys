@@ -189,6 +189,37 @@ export const workNotesEditorPlugins = [
   })
 ];
 
+/**
+ * Work Order Drafts Body editor: the same editor and styling as the job
+ * editors, with only undo/redo, bold/italic/underline, lists and block type.
+ * No AI, Draft menu, link, divider or photo upload. Link, image, code-block and
+ * table nodes stay registered so existing markdown with them imports safely.
+ */
+export const workOrderDraftEditorPlugins = [
+  headingsPlugin(),
+  listsPlugin(),
+  quotePlugin(),
+  thematicBreakPlugin(),
+  linkPlugin(),
+  imagePlugin({ disableImageSettingsButton: true, disableImageResize: true }),
+  codeBlockPlugin({ defaultCodeBlockLanguage: "", codeBlockEditorDescriptors: [plainTextCodeBlockDescriptor] }),
+  tablePlugin(),
+  markdownShortcutPlugin(),
+  toolbarPlugin({
+    toolbarContents: () => (
+      <>
+        <UndoRedo />
+        <BoldItalicUnderlineToggles />
+        <ListsToggle />
+        <BlockTypeSelect />
+      </>
+    )
+  })
+];
+
+/** Drafts are saved with "-" bullets to match the stored copy (MDXEditor defaults to "*"). */
+export const workOrderDraftMarkdownOptions = { bullet: "-" } as const;
+
 export const workNotesEditorContentClassName =
   "min-h-28 px-3 py-2 text-base lg:text-sm leading-6 " +
   "[&_p]:mb-2 [&_p:last-child]:mb-0 " +
@@ -208,4 +239,6 @@ export const workNotesEditorContentClassName =
   "[&_img[width]:not([width='inherit'])]:max-w-full [&_img[width]:not([width='inherit'])]:h-auto " +
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground " +
   "[&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-lg [&_h3]:font-semibold " +
+  // Heading 4-6 keep the body size but stay visibly bold (Tailwind preflight resets heading styles).
+  "[&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_h6]:text-muted-foreground " +
   "[&_hr]:my-3 [&_hr]:border-border";

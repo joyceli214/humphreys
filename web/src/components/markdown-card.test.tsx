@@ -42,4 +42,13 @@ describe("MarkdownContent", () => {
     container.querySelector("button")?.click();
     expect(onImageClick).toHaveBeenCalledWith("https://example.com/p.png", "a photo", expect.objectContaining({ index: 0 }));
   });
+
+  it("styles every heading level, including h4-h6, as visibly bold", () => {
+    const { container } = render(<MarkdownContent value={"# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6\n\n**Bold**"} />);
+    for (const level of [1, 2, 3, 4, 5, 6]) {
+      expect(container.querySelector(`h${level}`)?.className).toContain("font-semibold");
+    }
+    for (const level of [4, 5, 6]) expect(container.querySelector(`h${level}`)?.className).not.toMatch(/text-(lg|xl|2xl)/);
+    expect(container.querySelector("strong")?.className).toContain("font-semibold");
+  });
 });

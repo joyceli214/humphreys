@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Table, Td, Th } from "@/components/ui/table";
 import { AIMarkdownEditor } from "@/components/ai-markdown-editor";
+import { markdownHeadingComponents } from "@/components/markdown-card";
 import { EditorPhotoButtons, editorPhotosPlugin } from "@/components/editor-photo-controls";
 import { CustomerSearchableDropdown } from "@/components/work-order-dropdowns/customer-searchable-dropdown";
 import { SingleSearchableDropdown } from "@/components/work-order-dropdowns/single-searchable-dropdown";
@@ -162,6 +163,7 @@ const workNotesEditorContentClassName =
   "[&_img]:my-3 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-md " +
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground " +
   "[&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-lg [&_h3]:font-semibold " +
+  "[&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_h6]:text-muted-foreground " +
   "[&_hr]:my-3 [&_hr]:border-border";
 
 type WorkOrderListFilters = {
@@ -1232,6 +1234,7 @@ export default function WorkOrderCreatePage() {
                               remarkPlugins={[remarkGfm]}
                               rehypePlugins={[rehypeRaw]}
                               components={{
+                                ...markdownHeadingComponents,
                                 p: ({ children }) => <p className="mb-1.5 leading-6 last:mb-0">{children}</p>,
                                 a: ({ children, href }) => (
                                   <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2 break-all">
